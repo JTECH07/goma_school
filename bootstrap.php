@@ -34,6 +34,67 @@ function notifier(PDO $pdo, int $idEleve, string $message, ?int $idNote = null):
         ->execute([$message, $idEleve, $idNote]);
     notifier_user($pdo, $idEleve, $message, 'dashboard_eleve.php');
 }
+/** Crée une inscription en attente de paiement (Mobile Money en ligne ou espèces à l'accueil). */
+function creer_inscription_eleve(PDO $pdo, int $idEleve, array $formation, string $site, string $mode = 'mobile_money'): int {
+    $mode = $mode === 'especes' ? 'especes' : 'mobile_money';
+    $pdo->prepare("INSERT INTO inscriptions (date_inscription,domaine_choisi,formation_id,site,prix_snapshot,statut,mode_paiement,id_eleve) VALUES (?,?,?,?,?, 'en_attente_paiement', ?, ?)")
+        ->execute([date('Y-m-d'), $formation['discipline'], (int)$formation['id'], $site, (int)$formation['prix'], $mode, $idEleve]);
+    return (int) $pdo->lastInsertId();
+}
+function notifier_nouvelle_inscription(PDO $pdo, int $idEleve, string $nom, array $formation, string $site, string $mode = 'mobile_money'): void {
+    if ($mode === 'especes') {
+        notifier($pdo, $idEleve, 'Nouvelle inscription : « ' . $formation['titre'] . ' » — paiement en espèces à régler à l\'accueil.');
+        notifier_admins($pdo, 'Nouvelle inscription à encaisser à l\'accueil : ' . $nom . ' — ' . $formation['titre'] . ' (' . $site . ')', 'dashboard_admin.php#paiements');
+    } else {
+        notifier($pdo, $idEleve, 'Nouvelle inscription : « ' . $formation['titre'] . ' » en attente de paiement.');
+        notifier_admins($pdo, 'Nouvelle inscription : ' . $nom . ' — ' . $formation['titre'] . ' (' . $site . ')', 'dashboard_admin.php');
+    }
+    notifier_profs_formation($pdo, (int)$formation['id'], 'Nouvel élève pour votre formation : ' . $nom, 'dashboard_prof.php');
+}
+/**
+ * Encaisse un paiement en espèces à l'accueil : paiement confirmé, reçu émis,
+ * inscription confirmée, déclarations Mobile Money en attente neutralisées et élève notifié.
+ * Retourne ['id_paiement' => int, 'numero_recu' => string]. Lève RuntimeException si impossible.
+ */
+function encaisser_especes(PDO $pdo, int $idInscription, string $source = 'accueil'): array {
+    $st = $pdo->prepare("SELECT i.*, u.nom AS eleve_nom FROM inscriptions i JOIN utilisateurs u ON u.id=i.id_eleve WHERE i.id_inscription=?");
+    $st->execute([$idInscription]); $insc = $st->fetch();
+    if (!$insc) throw new RuntimeException('Inscription introuvable.');
+    if ($insc['statut'] === 'confirmee') throw new RuntimeException('Cette inscription est déjà confirmée.');
+    if ($insc['statut'] === 'annulee') throw new RuntimeException('Cette inscription est annulée.');
+    $st = $pdo->prepare("SELECT COUNT(*) FROM paiements WHERE id_inscription=? AND statut='confirme'"); $st->execute([$idInscription]);
+    if ((int) $st->fetchColumn() > 0) throw new RuntimeException('Un paiement est déjà confirmé pour cette inscription.');
+
+    $debut = !$pdo->inTransaction();
+    if ($debut) $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare("SELECT id_paiement, id_eleve FROM paiements WHERE id_inscription=? AND statut='en_attente'");
+        $st->execute([$idInscription]); $enAttente = $st->fetchAll();
+        if ($enAttente) {
+            $pdo->prepare("UPDATE paiements SET statut='refuse' WHERE id_inscription=? AND statut='en_attente'")->execute([$idInscription]);
+        }
+        $montant = (int) $insc['prix_snapshot'];
+        $ref = generer_reference_especes();
+        $pdo->prepare("INSERT INTO paiements (montant,date_paiement,mode_paiement,telephone_mm,reference,statut,id_eleve,id_inscription) VALUES (?,?, 'especes', NULL, ?, 'confirme', ?, ?)")
+            ->execute([$montant, date('Y-m-d'), $ref, (int)$insc['id_eleve'], $idInscription]);
+        $idPaiement = (int) $pdo->lastInsertId();
+        $numero = generer_numero_recu($idPaiement);
+        $pdo->prepare("INSERT INTO recus (numero_recu,id_paiement) VALUES (?,?)")->execute([$numero, $idPaiement]);
+        $pdo->prepare("UPDATE inscriptions SET statut='confirmee', mode_paiement='especes' WHERE id_inscription=?")->execute([$idInscription]);
+        if ($debut) $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($debut && $pdo->inTransaction()) $pdo->rollBack();
+        throw $ex;
+    }
+    try {
+        foreach ($enAttente as $p) {
+            notifier($pdo, (int)$p['id_eleve'], 'Votre déclaration Mobile Money a été remplacée par un paiement espèces encaissé à l\'accueil. Reçu ' . $numero . ' émis.');
+        }
+        notifier($pdo, (int)$insc['id_eleve'], "Paiement espèces encaissé à l'accueil — reçu $numero émis. Votre inscription est confirmée, accès complet activé !");
+    } catch (Throwable $ex) { error_log('[GOMA] Notification encaissement espèces : ' . $ex->getMessage()); }
+    journaliser("Admin: encaissement espèces inscription #$idInscription paiement #$idPaiement reçu=$numero ($source)");
+    return ['id_paiement' => $idPaiement, 'numero_recu' => $numero];
+}
 function nb_notifs_non_lues(PDO $pdo, int $idUser): int {
     try {
         $s = $pdo->prepare("SELECT COUNT(*) FROM notifications_utilisateur WHERE id_utilisateur=? AND lu=0");
