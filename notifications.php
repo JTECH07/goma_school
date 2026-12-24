@@ -1,8 +1,7 @@
 <?php
 // Page complète : toutes les notifications de l'utilisateur connecté, lisibles en entier.
 require_once __DIR__ . '/bootstrap.php';
-session_securiser();
-if (empty($_SESSION['id'])) { header('Location: login.php'); exit; }
+auth_requise(); session_securiser();
 $uid = (int) $_SESSION['id']; $role = $_SESSION['role'] ?? 'eleve';
 $st = $pdo->prepare("SELECT * FROM notifications_utilisateur WHERE id_utilisateur=? ORDER BY lu ASC, created_at DESC LIMIT 100");
 $st->execute([$uid]); $notifs = $st->fetchAll();
