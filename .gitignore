@@ -1,5 +1,7 @@
 .env
-data/
-logs/
+data/*
+!data/.htaccess
+logs/*
+!logs/.htaccess
 vendor/
 *.log
