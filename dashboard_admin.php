@@ -5,6 +5,7 @@ auth_requise('admin'); session_securiser();
 $ongletsValides = ['accueil','paiements','formations','professeurs','messages','eleves','historique'];
 
 function admin_url_onglet(string $hash, array $params = []): string {
+    if ($hash !== '') $params = ['onglet' => $hash] + $params;
     $params = array_filter($params, static fn($v) => $v !== '' && $v !== null);
     return 'dashboard_admin.php' . ($params ? '?' . http_build_query($params) : '') . ($hash !== '' ? '#' . $hash : '');
 }
@@ -453,7 +454,7 @@ entete_app('Administration', 'admin');
 </form>
 
 <h3 style="margin:32px 0 10px"><i class="fa-solid fa-receipt" style="color:var(--orange)"></i> Historique des paiements &amp; reçus</h3>
-<form method="GET" action="dashboard_admin.php#paiements" class="hist-filters" style="grid-template-columns:2fr 1fr auto">
+<form method="GET" action="dashboard_admin.php" class="hist-filters" style="grid-template-columns:2fr 1fr auto"><input type="hidden" name="onglet" value="paiements">
   <div class="f"><label>Recherche (élève, e-mail, référence, réf. client, n° reçu)</label><input name="pq" value="<?= e($payQ) ?>" placeholder="Ex : GOMA-2026, TXN…, nom d'élève"></div>
   <div class="f"><label>Statut</label><select name="pstatut"><option value="">Tous</option><?php foreach (['en_attente'=>'En attente','confirme'=>'Confirmé','refuse'=>'Refusé','echoue'=>'Échoué','rembourse'=>'Remboursé','initie'=>'Initié'] as $k=>$l): ?><option value="<?= e($k) ?>" <?= $payStatut===$k?'selected':'' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
   <div class="f"><label>&nbsp;</label><button class="btn btn-primary" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Filtrer</button></div>
@@ -535,7 +536,7 @@ entete_app('Administration', 'admin');
 </div><button class="btn btn-primary">Créer le professeur</button></form></section>
 
 <section id="p-messages" class="tab-panel panel"><h2>Messages du site</h2>
-<form method="GET" action="dashboard_admin.php#messages" class="hist-filters" style="grid-template-columns:1fr auto">
+<form method="GET" action="dashboard_admin.php" class="hist-filters" style="grid-template-columns:1fr auto"><input type="hidden" name="onglet" value="messages">
   <div class="f"><label>Recherche dans les messages</label><input name="mq" value="<?= e($msgQ) ?>" placeholder="Nom, e-mail, téléphone, contenu…"></div>
   <div class="f"><label>&nbsp;</label><button class="btn btn-primary" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Rechercher</button></div>
 </form>
@@ -548,7 +549,7 @@ entete_app('Administration', 'admin');
 <?php endif; ?></section>
 
 <section id="p-eleves" class="tab-panel panel"><h2>Élèves</h2>
-<form method="GET" action="dashboard_admin.php#eleves" class="hist-filters" style="grid-template-columns:1fr auto">
+<form method="GET" action="dashboard_admin.php" class="hist-filters" style="grid-template-columns:1fr auto"><input type="hidden" name="onglet" value="eleves">
   <div class="f"><label>Recherche d'un élève</label><input name="eq" value="<?= e($eleveQ) ?>" placeholder="Nom, e-mail ou téléphone…"></div>
   <div class="f"><label>&nbsp;</label><button class="btn btn-primary" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Rechercher</button></div>
 </form>
@@ -585,7 +586,7 @@ entete_app('Administration', 'admin');
 <section id="p-historique" class="tab-panel panel">
   <h2><i class="fa-solid fa-clock-rotate-left" style="color:var(--orange)"></i> Historique des actions</h2>
   <p style="color:var(--muted)">Toutes les actions sensibles du site sont enregistrées (connexions, paiements, encaissements, inscriptions, modifications admin/prof, messages, sécurité) avec leur auteur, rôle, adresse IP et date.</p>
-  <form method="GET" action="dashboard_admin.php#historique" class="hist-filters">
+  <form method="GET" action="dashboard_admin.php" class="hist-filters"><input type="hidden" name="onglet" value="historique">
     <div class="f"><label>Recherche</label><input name="hq" value="<?= e($hQ) ?>" placeholder="Message, auteur, e-mail, IP, #id…"></div>
     <div class="f"><label>Niveau</label><select name="hniveau"><option value="">Tous</option><?php foreach (['INFO'=>'Info','WARN'=>'Avertissement','ERR'=>'Erreur'] as $k=>$l): ?><option value="<?= e($k) ?>" <?= $hNiveau===$k?'selected':'' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
     <div class="f"><label>Catégorie</label><select name="hcategorie"><option value="">Toutes</option><?php foreach (journal_categories() as $c): ?><option value="<?= e($c) ?>" <?= $hCat===$c?'selected':'' ?>><?= e(ucfirst($c)) ?></option><?php endforeach; ?></select></div>
@@ -593,7 +594,7 @@ entete_app('Administration', 'admin');
     <div class="f"><label>&nbsp;</label><button class="btn btn-primary" type="submit" style="width:100%"><i class="fa-solid fa-filter"></i> Filtrer</button></div>
     <div class="f"><label>Du</label><input type="date" name="hdu" value="<?= e($hDu) ?>"></div>
     <div class="f"><label>Au</label><input type="date" name="hau" value="<?= e($hAu) ?>"></div>
-    <div class="f" style="grid-column:span 2"><label>&nbsp;</label><div class="row-actions"><a class="btn btn-ghost" href="dashboard_admin.php#historique"><i class="fa-solid fa-rotate-left"></i> Réinitialiser</a><button class="btn btn-primary" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Appliquer les filtres</button></div></div>
+    <div class="f" style="grid-column:span 2"><label>&nbsp;</label><div class="row-actions"><a class="btn btn-ghost" href="dashboard_admin.php?onglet=historique#historique"><i class="fa-solid fa-rotate-left"></i> Réinitialiser</a><button class="btn btn-primary" type="submit"><i class="fa-solid fa-magnifying-glass"></i> Appliquer les filtres</button></div></div>
   </form>
   <div class="hist-actions">
     <span class="badge"><?= number_format($histTotal,0,',',' ') ?> action(s) trouvée(s)</span>
