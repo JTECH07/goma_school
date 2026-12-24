@@ -188,7 +188,7 @@ entete_app('Espace professeur', 'professeur');
 <?php if (!$eleves): ?><p class="empty">Aucun élève pour le moment. Créez d'abord un cours lié à une formation (onglet Cours), puis les inscriptions des élèves s'y rattacheront.</p>
 <?php else: ?><div class="table-wrap"><table><thead><tr><th>Élève</th><th>Formation</th><th>Statut</th><th></th></tr></thead><tbody>
 <?php foreach ($eleves as $el): ?><tr><td><strong><?= e($el['nom']) ?></strong><br><small><?= e($el['email']) ?> · <?= e($el['telephone'] ?? '') ?></small></td><td><?= e($el['formation'] ?: $el['domaine_choisi']) ?></td><td><span class="badge"><?= e($el['statut'] === 'confirmee' ? 'Confirmée — évaluable' : 'Paiement en attente — non évaluable') ?></span></td>
-<td><?php if ($el['statut'] === 'confirmee'): ?><button class="btn btn-primary btn-sm" type="button" onclick="document.getElementById('m-eleve').value=<?= (int)$el['id'] ?>;document.getElementById('m-insc').value=<?= (int)$el['id_inscription'] ?>;document.getElementById('m-nom').textContent='<?= e(addslashes($el['nom'])) ?>';document.getElementById('bloc-note').scrollIntoView({behavior:'smooth'})"><i class="fa-solid fa-star"></i> Évaluer</button><?php else: ?><span style="color:var(--muted);font-size:12px"><i class="fa-solid fa-lock"></i> Après confirmation du paiement</span><?php endif; ?></td></tr><?php endforeach; ?>
+<td><?php if ($el['statut'] === 'confirmee'): ?><button class="btn btn-primary btn-sm" type="button" data-evaluer="<?= (int)$el['id'] ?>" data-insc="<?= (int)$el['id_inscription'] ?>" data-nom="<?= e($el['nom']) ?>"><i class="fa-solid fa-star"></i> Évaluer</button><?php else: ?><span style="color:var(--muted);font-size:12px"><i class="fa-solid fa-lock"></i> Après confirmation du paiement</span><?php endif; ?></td></tr><?php endforeach; ?>
 </tbody></table></div><?php endif; ?></section>
 
 <section id="p-cours" class="tab-panel panel"><h2>Mes cours</h2>
@@ -237,7 +237,7 @@ entete_app('Espace professeur', 'professeur');
 <form method="POST" style="margin-top:16px"><?= csrf_field() ?><input type="hidden" name="action" value="ajouter_note">
 <input type="hidden" name="id_eleve" id="m-eleve"><input type="hidden" name="id_inscription" id="m-insc">
   <div class="grid2">
-    <div class="f"><label>Élève</label><select required onchange="var o=this.options[this.selectedIndex];document.getElementById('m-eleve').value=o.dataset.eleve;document.getElementById('m-insc').value=o.dataset.insc;document.getElementById('m-nom').textContent=o.textContent">
+    <div class="f"><label>Élève</label><select required id="select-eleve">
       <option value="">Choisir… (seuls les élèves confirmés sont évaluables)</option><?php foreach ($eleves as $el): if ($el['statut'] !== 'confirmee') continue; ?><option data-eleve="<?= (int)$el['id'] ?>" data-insc="<?= (int)$el['id_inscription'] ?>"><?= e($el['nom']) ?> — <?= e($el['formation'] ?: $el['domaine_choisi']) ?></option><?php endforeach; ?></select></div>
     <div class="f"><label>Note /20 (0 à 20)</label><input name="valeur" type="number" step="0.25" min="0" max="20" required placeholder="Ex : 15.5"></div>
     <div class="f"><label>Compétence travaillée</label><select name="competence"><option value="">—</option><option>Technique</option><option>Lecture / solfège</option><option>Rythme</option><option>Oreille</option><option>Répertoire</option><option>Présence scénique</option></select></div>
@@ -255,4 +255,32 @@ entete_app('Espace professeur', 'professeur');
 <td><?= e($n['commentaire'] ?: '—') ?></td>
 <td><form method="POST" class="inline-form" data-confirm="Supprimer cette évaluation ? L'élève sera notifié." data-confirm-title="Supprimer l'évaluation" data-confirm-ok="Supprimer" data-confirm-variant="danger"><?= csrf_field() ?><input type="hidden" name="action" value="supprimer_note"><input type="hidden" name="id_note" value="<?= (int)$n['id_note'] ?>"><button class="btn btn-delete btn-sm"><i class="fa-solid fa-trash"></i> Supprimer</button></form></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
 </section>
+<script>
+(function () {
+  var champEleve = document.getElementById('m-eleve');
+  var champInsc = document.getElementById('m-insc');
+  var blocNom = document.getElementById('m-nom');
+  var blocNote = document.getElementById('bloc-note');
+  function choisirEleve(id, insc, nom) {
+    if (champEleve) champEleve.value = id || '';
+    if (champInsc) champInsc.value = insc || '';
+    if (blocNom) blocNom.textContent = nom || "Choisissez un élève via l'onglet Élèves, ou sélectionnez ci-dessous.";
+  }
+  document.querySelectorAll('[data-evaluer]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      choisirEleve(b.dataset.evaluer, b.dataset.insc, b.dataset.nom);
+      var sel = document.getElementById('select-eleve');
+      if (sel) sel.value = b.dataset.evaluer;
+      if (blocNote) blocNote.scrollIntoView({ behavior: 'smooth' });
+    });
+  });
+  var selectEleve = document.getElementById('select-eleve');
+  if (selectEleve) {
+    selectEleve.addEventListener('change', function () {
+      var o = this.options[this.selectedIndex];
+      choisirEleve(o.dataset.eleve, o.dataset.insc, o.dataset.eleve ? o.textContent : '');
+    });
+  }
+})();
+</script>
 <?php pied_app(); ?>
