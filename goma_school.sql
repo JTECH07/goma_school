@@ -63,6 +63,7 @@ CREATE TABLE inscriptions (
     domaine_choisi VARCHAR(100) NOT NULL, formation_id INT NULL,
     site VARCHAR(50), prix_snapshot INT NOT NULL DEFAULT 0,
     statut ENUM('en_attente_paiement','confirmee','annulee') DEFAULT 'en_attente_paiement',
+    mode_paiement ENUM('mobile_money','especes') DEFAULT 'mobile_money',
     id_eleve INT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (id_eleve) REFERENCES eleves(id) ON DELETE CASCADE,
     FOREIGN KEY (formation_id) REFERENCES formations(id) ON DELETE SET NULL
@@ -71,7 +72,7 @@ CREATE TABLE inscriptions (
 CREATE TABLE paiements (
     id_paiement INT AUTO_INCREMENT PRIMARY KEY, montant DECIMAL(10,2) NOT NULL,
     date_paiement DATE NOT NULL DEFAULT (CURDATE()),
-    mode_paiement ENUM('mobile_money') DEFAULT 'mobile_money',
+    mode_paiement ENUM('mobile_money','especes') DEFAULT 'mobile_money',
     telephone_mm VARCHAR(20), reference VARCHAR(40) UNIQUE,
     statut ENUM('initie','en_attente','confirme','echoue','refuse') DEFAULT 'en_attente',
     id_eleve INT NOT NULL, id_inscription INT NOT NULL,
