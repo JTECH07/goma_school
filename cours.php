@@ -6,9 +6,9 @@ if (!$formations) {
         ['slug'=>'piano-debutant','titre'=>'Piano — Programme débutant','discipline'=>'Piano','description'=>'Lecture, technique, harmonie et répertoire progressif.','prix'=>15000,'duree_semaines'=>12,'niveau'=>'Débutant'],
         ['slug'=>'guitare-debutante','titre'=>'Guitare — Programme débutant','discipline'=>'Guitare','description'=>'Accords, rythme, arpèges et jeu en ensemble.','prix'=>15000,'duree_semaines'=>12,'niveau'=>'Débutant'],
         ['slug'=>'chant-debutant','titre'=>'Chant — Programme débutant','discipline'=>'Chant','description'=>'Respiration, justesse, présence scénique et interprétation.','prix'=>12000,'duree_semaines'=>12,'niveau'=>'Débutant'],
-        ['slug'=>'percussions-debutant','titre'=>'Percussions — Programme débutant','discipline'=>'Percussions','Rythmes, coordination et écoute collective, du djembé à la batterie.','prix'=>12000,'duree_semaines'=>12,'niveau'=>'Débutant'],
-        ['slug'=>'saxophone-debutant','titre'=>'Saxophone — Programme débutant','discipline'=>'Saxophone','Souffle, sonorité, phrasé jazz et gospel.','prix'=>18000,'duree_semaines'=>12,'niveau'=>'Débutant'],
-        ['slug'=>'theorie-musicale-debutant','titre'=>'Théorie musicale — Programme débutant','discipline'=>'Théorie musicale','Solfège, harmonie et composition.','prix'=>10000,'duree_semaines'=>12,'niveau'=>'Débutant'],
+        ['slug'=>'percussions-debutant','titre'=>'Percussions — Programme débutant','discipline'=>'Percussions','description'=>'Rythmes, coordination et écoute collective, du djembé à la batterie.','prix'=>12000,'duree_semaines'=>12,'niveau'=>'Débutant'],
+        ['slug'=>'saxophone-debutant','titre'=>'Saxophone — Programme débutant','discipline'=>'Saxophone','description'=>'Souffle, sonorité, phrasé jazz et gospel.','prix'=>18000,'duree_semaines'=>12,'niveau'=>'Débutant'],
+        ['slug'=>'theorie-musicale-debutant','titre'=>'Théorie musicale — Programme débutant','discipline'=>'Théorie musicale','description'=>'Solfège, harmonie et composition.','prix'=>10000,'duree_semaines'=>12,'niveau'=>'Débutant'],
     ];
 }
 entete('Cours & tarifs', 'Tous les cours de GOMA School Int\'l : piano, guitare, chant, percussions africaines, saxophone, théorie. Prix du programme débutant et inscription en ligne.', 'cours');
@@ -39,7 +39,7 @@ entete('Cours & tarifs', 'Tous les cours de GOMA School Int\'l : piano, guitare,
   </div>
   <div class="panel" style="margin-top:34px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">
     <i class="fa-solid fa-circle-info" style="font-size:26px;color:var(--orange2)"></i>
-    <p style="flex:1;min-width:260px;color:var(--muted)">Paiement par Mobile Money (référence de transaction requise). Votre inscription est confirmée par l'administration et un reçu officiel vous est remis dans votre espace. Une question sur un cours ? <a class="link" href="contact.php">Écrivez-nous</a>.</p>
+    <p style="flex:1;min-width:260px;color:var(--muted)">Paiement par Mobile Money (référence de transaction requise) ou en espèces à l'accueil. Votre inscription est confirmée par l'administration et un reçu officiel vous est remis dans votre espace. Une question sur un cours ? <a class="link" href="contact.php">Écrivez-nous</a>.</p>
   </div>
 </div></section></main>
 <?php pied(); ?>

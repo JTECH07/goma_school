@@ -31,7 +31,7 @@ $programmes = [
 <?php endforeach; ?>
 <section class="section" style="padding-top:0"><div class="wrap">
   <div class="cta-band">
-    <div><h2>Prêt à commencer ?</h2><p>Inscription en ligne en quelques minutes, paiement par Mobile Money, confirmation par l'administration.</p></div>
+    <div><h2>Prêt à commencer ?</h2><p>Inscription en ligne en quelques minutes, paiement Mobile Money ou espèces à l'accueil, confirmation par l'administration.</p></div>
     <a class="btn btn-primary" href="inscription.php"><i class="fa-solid fa-user-plus"></i> S'inscrire</a>
   </div>
 </div></section>
