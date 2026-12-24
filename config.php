@@ -13,6 +13,8 @@
     }
 })();
 
+date_default_timezone_set('Africa/Porto-Novo');
+
 function env(string $cle, string $defaut = ''): string {
     $v = getenv($cle);
     if ($v === false || $v === '') $v = $_ENV[$cle] ?? '';
