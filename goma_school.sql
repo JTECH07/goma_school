@@ -14,6 +14,8 @@ CREATE TABLE utilisateurs (
     mot_de_passe VARCHAR(255) NOT NULL, date_naissance DATE,
     role ENUM('eleve','professeur','admin') NOT NULL DEFAULT 'eleve',
     actif TINYINT(1) DEFAULT 1,
+    doit_changer_mdp TINYINT(1) DEFAULT 0,
+    auth_version INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -74,9 +76,11 @@ CREATE TABLE paiements (
     date_paiement DATE NOT NULL DEFAULT (CURDATE()),
     mode_paiement ENUM('mobile_money','especes') DEFAULT 'mobile_money',
     telephone_mm VARCHAR(20), reference VARCHAR(40) UNIQUE,
-    statut ENUM('initie','en_attente','confirme','echoue','refuse') DEFAULT 'en_attente',
+    reference_client VARCHAR(100) NULL,
+    statut ENUM('initie','en_attente','confirme','echoue','refuse','rembourse') DEFAULT 'en_attente',
     id_eleve INT NOT NULL, id_inscription INT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_paiements_ref_client (reference_client),
     FOREIGN KEY (id_eleve) REFERENCES eleves(id) ON DELETE CASCADE,
     FOREIGN KEY (id_inscription) REFERENCES inscriptions(id_inscription) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -135,6 +139,22 @@ CREATE TABLE tentatives_login (
     id INT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(150) NOT NULL,
     ip VARCHAR(45) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_tentatives (email, ip, created_at)
+) ENGINE=InnoDB;
+
+-- Historique / piste d'audit : actions sensibles tracées et consultables dans l'admin.
+CREATE TABLE journal_activite (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    niveau ENUM('INFO','WARN','ERR') DEFAULT 'INFO',
+    id_utilisateur INT NULL,
+    acteur VARCHAR(100) NULL,
+    role VARCHAR(20) NULL,
+    ip VARCHAR(45) NULL,
+    categorie VARCHAR(40) DEFAULT 'general',
+    message TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_journal_date (created_at),
+    INDEX idx_journal_user (id_utilisateur),
+    INDEX idx_journal_niveau (niveau)
 ) ENGINE=InnoDB;
 
 -- Catalogue initial : prix INDICATIFS, à ajuster par l'admin (dashboard_admin).
