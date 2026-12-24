@@ -1,0 +1,158 @@
+<?php
+require_once __DIR__ . '/media.php';
+// Layout unique : navbar blanche stable (aucun bandeau animé), menu multipage, pied rouge sombre.
+function entete(string $titre, string $description = '', string $actif = ''): void {
+    $desc = $description ?: 'GOMA School Int\'l — école de musique au Bénin : piano, guitare, chant, percussions, saxophone et théorie musicale à Misséreté, Donoukin et Tokpota. Cours, tarifs et inscription en ligne.';
+    $connecte = !empty($_SESSION['id']);
+    $liens = [
+        'accueil' => ['index.php', 'Accueil'],
+        'apropos' => ['apropos.php', 'À propos'],
+        'cours' => ['cours.php', 'Cours'],
+        'programmes' => ['programmes.php', 'Programmes'],
+        'galerie' => ['galerie.php', 'Galerie'],
+        'contact' => ['contact.php', 'Contact'],
+    ];
+    ?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= e($titre) ?> — GOMA School Int'l</title>
+<meta name="description" content="<?= e($desc) ?>">
+<meta property="og:type" content="website">
+<meta property="og:title" content="<?= e($titre) ?> — GOMA School Int'l">
+<meta property="og:description" content="<?= e($desc) ?>">
+<meta property="og:locale" content="fr_FR">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%237A1E1E'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='white'>G</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="assets/css/app.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"MusicSchool","name":"GOMA School Int'l","description":"École de musique au Bénin","address":{"@type":"PostalAddress","addressLocality":"Misséreté, Donoukin, Tokpota","addressCountry":"BJ"},"email":"<?= e(env('MAIL_FROM')) ?>"}</script>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="index.php" aria-label="GOMA School Int'l — accueil">
+      <span class="brand-dot"><i class="fa-solid fa-music"></i></span>
+      <span><span class="brand-name">GOMA <em>School</em> Int'l</span><span class="brand-sub">École de musique</span></span>
+    </a>
+    <input type="checkbox" id="menu-toggle" class="menu-toggle" aria-label="Ouvrir le menu">
+    <label for="menu-toggle" class="burger" aria-label="Menu"><span></span><span></span><span></span></label>
+    <nav class="menu" aria-label="Navigation principale">
+      <?php foreach ($liens as $cle => [$url, $lib]): ?>
+        <a class="<?= $actif === $cle ? 'active' : '' ?>" href="<?= e($url) ?>" <?= $actif === $cle ? 'aria-current="page"' : '' ?>><?= e($lib) ?></a>
+      <?php endforeach; ?>
+      <?php if ($connecte): ?>
+        <a href="<?= e(dashboard_pour_role($_SESSION['role'] ?? 'eleve')) ?>"><i class="fa-solid fa-user"></i> Mon espace</a>
+        <a href="notifications.php" aria-label="Notifications"><i class="fa-solid fa-bell"></i><?php global $pdo; $nb = $pdo ? nb_notifs_non_lues($pdo, (int)$_SESSION['id']) : 0; if ($nb > 0): ?> <span class="badge"><?= $nb ?></span><?php endif; ?></a>
+        <a href="deconnexion.php"><i class="fa-solid fa-right-from-bracket"></i> Déconnexion</a>
+      <?php endif; ?>
+    </nav>
+    <?php if (!$connecte): ?>
+    <div class="nav-actions">
+      <a class="btn btn-ghost" href="login.php"><i class="fa-solid fa-right-to-bracket"></i> Connexion</a>
+      <a class="btn btn-primary" href="inscription.php"><i class="fa-solid fa-user-plus"></i> Inscription</a>
+    </div>
+    <?php endif; ?>
+  </div>
+</header>
+<?php
+}
+function pied(): void {
+    $wa = whatsapp_url();
+    ?>
+<footer class="footer">
+  <div class="wrap foot-grid">
+    <div>
+      <a class="brand" href="index.php"><span class="brand-dot"><i class="fa-solid fa-music"></i></span><span><span class="brand-name">GOMA <em>School</em> Int'l</span><span class="brand-sub">École de musique</span></span></a>
+      <p style="margin-top:14px">Former, accompagner et révéler les talents musicaux au Bénin.</p>
+    </div>
+    <div><h4>L'école</h4><a href="index.php">Accueil</a><a href="apropos.php">À propos</a><a href="cours.php">Cours &amp; tarifs</a><a href="programmes.php">Programmes</a><a href="galerie.php">Galerie</a></div>
+    <div><h4>Espaces</h4><a href="inscription.php">S'inscrire</a><a href="login.php">Connexion</a><a href="mot_de_passe_oublie.php">Mot de passe oublié</a><?php if ($wa): ?><a href="<?= e($wa) ?>" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a><?php endif; ?></div>
+    <div><h4>Nous trouver</h4>
+      <p><i class="fa-solid fa-location-dot"></i> Misséreté · Donoukin · Tokpota</p>
+      <p><i class="fa-solid fa-clock"></i> Lun–Ven 08:00–18:00 · Sam 09:00–15:00</p>
+      <p><i class="fa-solid fa-envelope"></i> <a href="mailto:<?= e(env('MAIL_FROM')) ?>" style="display:inline"><?= e(env('MAIL_FROM') ?: 'Via le formulaire de contact') ?></a></p>
+    </div>
+  </div>
+  <div class="wrap foot-copy">© <?= date('Y') ?> GOMA School Int'l — Tous droits réservés.</div>
+</footer>
+<script>document.querySelectorAll('.menu a').forEach(function(a){a.addEventListener('click',function(){var t=document.getElementById('menu-toggle');if(t)t.checked=false})});</script>
+</body>
+</html>
+<?php
+}
+function cloche_notifications(): void {
+    global $pdo;
+    if (empty($_SESSION['id']) || !$pdo) return;
+    $nb = nb_notifs_non_lues($pdo, (int) $_SESSION['id']);
+    $dernieres = [];
+    try {
+        $s = $pdo->prepare("SELECT * FROM notifications_utilisateur WHERE id_utilisateur=? ORDER BY created_at DESC LIMIT 10");
+        $s->execute([(int) $_SESSION['id']]); $dernieres = $s->fetchAll();
+    } catch (Throwable) {}
+    ?>
+    <details class="notif-bell-wrap">
+      <summary class="bell-btn" aria-label="Notifications<?= $nb ? ' : ' . $nb . ' non lue(s)' : '' ?>" title="Notifications">
+        <i class="fa-solid fa-bell"></i>
+        <?php if ($nb > 0): ?><span class="bell-badge"><?= $nb ?></span><?php endif; ?>
+      </summary>
+      <div class="notif-drop" role="region" aria-label="Vos notifications">
+        <div class="notif-drop-head">
+          <strong><i class="fa-solid fa-bell"></i> Notifications</strong>
+          <?php if ($nb): ?><span class="badge"><?= $nb ?> non lue(s)</span><?php endif; ?>
+        </div>
+        <?php if (!$dernieres): ?>
+          <div class="notif-empty"><i class="fa-solid fa-bell-slash"></i><p>Aucune notification pour le moment.<br>Vous serez prévenu ici dès qu'un événement concerne votre espace.</p></div>
+        <?php else: ?><ul class="notif-list">
+          <?php foreach ($dernieres as $n): $nonLue = (int)$n['lu'] === 0; ?>
+          <li class="<?= $nonLue ? 'unread' : '' ?>">
+            <span class="notif-dot" aria-hidden="true"><?= $nonLue ? '<i class="fa-solid fa-circle"></i>' : '<i class="fa-solid fa-circle-check"></i>' ?></span>
+            <span class="notif-body">
+              <?php if (!empty($n['lien'])): ?><a class="notif-msg" href="<?= e($n['lien']) ?>"><?= e($n['message']) ?></a><?php else: ?><span class="notif-msg"><?= e($n['message']) ?></span><?php endif; ?>
+              <small><i class="fa-regular fa-clock"></i> <?= e(date('d/m/Y à H:i', strtotime($n['created_at']))) ?><?= $nonLue ? ' · Non lue' : ' · Lue' ?></small>
+            </span>
+            <?php if (!empty($n['lien'])): ?><a class="notif-open" href="<?= e($n['lien']) ?>" aria-label="Ouvrir"><i class="fa-solid fa-chevron-right"></i></a><?php endif; ?>
+          </li>
+          <?php endforeach; ?></ul><?php endif; ?>
+        <div class="notif-drop-foot">
+          <a class="btn btn-primary btn-sm" href="notifications.php"><i class="fa-solid fa-list"></i> Voir toutes les notifications</a>
+          <?php if ($nb > 0): ?>
+          <form method="POST" action="lire_notifications.php" class="inline-form"><?= csrf_field() ?><input type="hidden" name="mode" value="tout"><input type="hidden" name="retour" value="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>"><button class="btn btn-ghost btn-sm" type="submit"><i class="fa-solid fa-envelope-open"></i> Tout marquer comme lu</button></form>
+          <?php endif; ?>
+        </div>
+      </div>
+    </details>
+    <?php
+}
+function entete_app(string $titre, string $role): void {
+    $liens = match ($role) {
+        'professeur' => [['accueil','fa-house','Accueil'],['eleves','fa-users','Élèves'],['cours','fa-book-open','Cours'],['planning','fa-calendar-days','Planning'],['evaluations','fa-star','Évaluations']],
+        'admin' => [['accueil','fa-chart-line','Vue d\'ensemble'],['paiements','fa-credit-card','Paiements'],['formations','fa-graduation-cap','Formations'],['professeurs','fa-chalkboard-user','Professeurs'],['messages','fa-envelope','Messages'],['eleves','fa-users','Élèves']],
+        default => [['accueil','fa-house','Accueil']],
+    };
+    ?>
+<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= e($titre) ?> — GOMA School Int'l</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="assets/css/app.css"></head><body class="app-body">
+<header class="nav"><div class="wrap nav-in">
+  <a class="brand" href="index.php"><span class="brand-dot"><i class="fa-solid fa-music"></i></span><span><span class="brand-name">GOMA <em>School</em> Int'l</span><span class="brand-sub">École de musique</span></span></a>
+  <span class="app-user"><i class="fa-solid fa-circle-user"></i> <?= e($_SESSION['nom'] ?? '') ?> <span class="badge"><?= e($_SESSION['role'] ?? '') ?></span></span>
+  <?php cloche_notifications(); ?>
+  <a class="btn btn-ghost btn-sm" href="deconnexion.php"><i class="fa-solid fa-right-from-bracket"></i> Déconnexion</a>
+</div></header>
+<nav class="tabs" role="tablist" aria-label="Sections de l'espace"><div class="wrap tabs-in">
+<?php foreach ($liens as $i => [$cle, $ic, $lib]): ?>
+  <button type="button" role="tab" data-tab="<?= e($cle) ?>" class="<?= $i===0?'on':'' ?>" aria-selected="<?= $i===0?'true':'false' ?>"><i class="fa-solid <?= e($ic) ?>"></i> <?= e($lib) ?></button>
+<?php endforeach; ?>
+</div></nav>
+<main class="wrap app-main">
+<?php if ($f = flash_recuperer()): ?><div class="alert <?= $f['type']==='ok'?'alert-ok':'alert-err' ?>" role="status"><i class="fa-solid <?= $f['type']==='ok'?'fa-circle-check':'fa-circle-exclamation' ?>"></i> <?= e($f['msg']) ?></div><?php endif; ?>
+<?php
+}
+function pied_app(): void { echo '</main><script>document.querySelectorAll("[data-tab]").forEach(function(b){b.addEventListener("click",function(){document.querySelectorAll("[data-tab]").forEach(function(x){x.classList.toggle("on",x===b);x.setAttribute("aria-selected",x===b?"true":"false")});document.querySelectorAll(".tab-panel").forEach(function(p){p.classList.toggle("on",p.id==="p-"+b.dataset.tab)});location.hash=b.dataset.tab})});if(location.hash){var t=document.querySelector("[data-tab=\\""+location.hash.slice(1)+"\\"]");if(t)t.click()}</script></body></html>'; }
