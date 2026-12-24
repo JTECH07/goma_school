@@ -30,8 +30,8 @@ function notifier_profs_formation(PDO $pdo, ?int $formationId, string $message, 
     } catch (Throwable) {}
 }
 function notifier(PDO $pdo, int $idEleve, string $message, ?int $idNote = null): void {
-    $pdo->prepare("INSERT INTO notifications (message, id_eleve, id_note) VALUES (?,?,?)")
-        ->execute([$message, $idEleve, $idNote]);
+    // Source unique : notifications_utilisateur (cloche + page notifications + espace élève).
+    // L'ancienne table notifications n'est plus alimentée pour éviter les doublons.
     notifier_user($pdo, $idEleve, $message, 'dashboard_eleve.php');
 }
 /** Crée une inscription en attente de paiement (Mobile Money en ligne ou espèces à l'accueil). */
@@ -92,8 +92,130 @@ function encaisser_especes(PDO $pdo, int $idInscription, string $source = 'accue
         }
         notifier($pdo, (int)$insc['id_eleve'], "Paiement espèces encaissé à l'accueil — reçu $numero émis. Votre inscription est confirmée, accès complet activé !");
     } catch (Throwable $ex) { error_log('[GOMA] Notification encaissement espèces : ' . $ex->getMessage()); }
-    journaliser("Admin: encaissement espèces inscription #$idInscription paiement #$idPaiement reçu=$numero ($source)");
+    journaliser("Encaissement espèces inscription #$idInscription paiement #$idPaiement reçu=$numero ($source)", 'INFO', 'paiement');
     return ['id_paiement' => $idPaiement, 'numero_recu' => $numero];
+}
+
+/** Verrouille une ligne paiement (FOR UPDATE en MySQL) dans la transaction courante. */
+function paiement_lire_verrou(PDO $pdo, int $idPaiement): ?array {
+    $sql = "SELECT * FROM paiements WHERE id_paiement = ?" . ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '');
+    $st = $pdo->prepare($sql); $st->execute([$idPaiement]);
+    return $st->fetch() ?: null;
+}
+
+/**
+ * Confirme un paiement Mobile Money en attente de façon atomique :
+ * vérifie le montant serveur et l'inscription, interdit tout doublon confirmé,
+ * émet le reçu unique, confirme l'inscription et notifie l'élève.
+ * Idempotent si le paiement est déjà confirmé (retourne le reçu existant).
+ */
+function confirmer_paiement(PDO $pdo, int $idPaiement, string $source = 'admin'): array {
+    $debut = !$pdo->inTransaction();
+    if ($debut) $pdo->beginTransaction();
+    try {
+        $p = paiement_lire_verrou($pdo, $idPaiement);
+        if (!$p) throw new RuntimeException('Paiement introuvable.');
+        if ($p['statut'] === 'confirme') {
+            $st = $pdo->prepare("SELECT numero_recu FROM recus WHERE id_paiement = ?"); $st->execute([$idPaiement]);
+            $deja = $st->fetchColumn();
+            if (!$deja) throw new RuntimeException('Paiement confirmé sans reçu : contactez l\'administrateur technique.');
+            if ($debut) $pdo->commit();
+            return ['id_paiement' => $idPaiement, 'numero_recu' => (string) $deja, 'deja_confirme' => true];
+        }
+        if ($p['statut'] !== 'en_attente') {
+            throw new RuntimeException('Ce paiement n\'est pas en attente (statut : ' . $p['statut'] . ').');
+        }
+        $sqlInsc = "SELECT * FROM inscriptions WHERE id_inscription = ?" . ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '');
+        $st = $pdo->prepare($sqlInsc); $st->execute([$p['id_inscription']]); $insc = $st->fetch();
+        if (!$insc) throw new RuntimeException('Inscription liée introuvable.');
+        if ($insc['statut'] === 'annulee') throw new RuntimeException('Cette inscription est annulée : paiement non confirmable.');
+        if (abs((float) $p['montant'] - (float) $insc['prix_snapshot']) > 0.01) {
+            throw new RuntimeException('Le montant du paiement ne correspond pas au prix de référence de l\'inscription.');
+        }
+        $st = $pdo->prepare("SELECT COUNT(*) FROM paiements WHERE id_inscription = ? AND statut = 'confirme' AND id_paiement <> ?");
+        $st->execute([$p['id_inscription'], $idPaiement]);
+        if ((int) $st->fetchColumn() > 0) throw new RuntimeException('Un autre paiement est déjà confirmé pour cette inscription.');
+
+        $pdo->prepare("UPDATE paiements SET statut = 'confirme' WHERE id_paiement = ?")->execute([$idPaiement]);
+        $numero = generer_numero_recu($idPaiement);
+        $pdo->prepare("INSERT INTO recus (numero_recu, id_paiement) VALUES (?, ?)")->execute([$numero, $idPaiement]);
+        $pdo->prepare("UPDATE inscriptions SET statut = 'confirmee' WHERE id_inscription = ?")->execute([$p['id_inscription']]);
+        if ($debut) $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($debut && $pdo->inTransaction()) $pdo->rollBack();
+        throw $ex;
+    }
+    try {
+        notifier($pdo, (int) $p['id_eleve'], "Paiement confirmé — reçu $numero émis. Votre inscription est validée, accès complet activé !");
+    } catch (Throwable $ex) { error_log('[GOMA] Notification confirmation paiement : ' . $ex->getMessage()); }
+    journaliser("Paiement #$idPaiement confirmé (inscription #{$p['id_inscription']}, " . number_format((float) $p['montant'], 0, ',', ' ') . " FCFA, source=$source) reçu=$numero", 'INFO', 'paiement');
+    return ['id_paiement' => $idPaiement, 'numero_recu' => $numero, 'deja_confirme' => false];
+}
+
+/** Refuse un paiement en attente (uniquement en_attente), notifie et journalise. */
+function refuser_paiement(PDO $pdo, int $idPaiement, string $motif = '', string $source = 'admin'): void {
+    $debut = !$pdo->inTransaction();
+    if ($debut) $pdo->beginTransaction();
+    try {
+        $p = paiement_lire_verrou($pdo, $idPaiement);
+        if (!$p) throw new RuntimeException('Paiement introuvable.');
+        if ($p['statut'] !== 'en_attente') throw new RuntimeException('Seul un paiement en attente peut être refusé.');
+        $pdo->prepare("UPDATE paiements SET statut = 'refuse' WHERE id_paiement = ?")->execute([$idPaiement]);
+        if ($debut) $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($debut && $pdo->inTransaction()) $pdo->rollBack();
+        throw $ex;
+    }
+    try {
+        notifier($pdo, (int) $p['id_eleve'], 'Votre paiement déclaré a été refusé (vérification impossible)' . ($motif !== '' ? ' : ' . $motif : '') . '. Contactez l\'accueil.');
+    } catch (Throwable $ex) { error_log('[GOMA] Notification refus paiement : ' . $ex->getMessage()); }
+    journaliser("Paiement #$idPaiement refusé (inscription #{$p['id_inscription']}, source=$source)" . ($motif !== '' ? " motif: $motif" : ''), 'WARN', 'paiement');
+}
+
+/** Rembourse un paiement confirmé : paiement remboursé et inscription annulée. */
+function rembourser_paiement(PDO $pdo, int $idPaiement, string $motif = ''): void {
+    $debut = !$pdo->inTransaction();
+    if ($debut) $pdo->beginTransaction();
+    try {
+        $p = paiement_lire_verrou($pdo, $idPaiement);
+        if (!$p) throw new RuntimeException('Paiement introuvable.');
+        if ($p['statut'] !== 'confirme') throw new RuntimeException('Seul un paiement confirmé peut être remboursé.');
+        $pdo->prepare("UPDATE paiements SET statut = 'rembourse' WHERE id_paiement = ?")->execute([$idPaiement]);
+        $pdo->prepare("UPDATE inscriptions SET statut = 'annulee' WHERE id_inscription = ?")->execute([$p['id_inscription']]);
+        $pdo->prepare("UPDATE paiements SET statut = 'refuse' WHERE id_inscription = ? AND statut = 'en_attente'")->execute([$p['id_inscription']]);
+        if ($debut) $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($debut && $pdo->inTransaction()) $pdo->rollBack();
+        throw $ex;
+    }
+    try {
+        notifier($pdo, (int) $p['id_eleve'], 'Votre paiement a été remboursé et votre inscription annulée' . ($motif !== '' ? ' : ' . $motif : '') . '. Contactez l\'accueil pour toute question.');
+    } catch (Throwable $ex) { error_log('[GOMA] Notification remboursement : ' . $ex->getMessage()); }
+    journaliser("Paiement #$idPaiement remboursé, inscription #{$p['id_inscription']} annulée" . ($motif !== '' ? " motif: $motif" : ''), 'WARN', 'paiement');
+}
+
+/** Annule une inscription non payée (ou déjà remboursée) et refuse ses déclarations en attente. */
+function annuler_inscription(PDO $pdo, int $idInscription, string $motif = ''): void {
+    $debut = !$pdo->inTransaction();
+    if ($debut) $pdo->beginTransaction();
+    try {
+        $sql = "SELECT * FROM inscriptions WHERE id_inscription = ?" . ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '');
+        $st = $pdo->prepare($sql); $st->execute([$idInscription]); $insc = $st->fetch();
+        if (!$insc) throw new RuntimeException('Inscription introuvable.');
+        if ($insc['statut'] === 'annulee') throw new RuntimeException('Cette inscription est déjà annulée.');
+        $st = $pdo->prepare("SELECT COUNT(*) FROM paiements WHERE id_inscription = ? AND statut = 'confirme'"); $st->execute([$idInscription]);
+        if ((int) $st->fetchColumn() > 0) throw new RuntimeException('Un paiement confirmé existe : utilisez le remboursement.');
+        $pdo->prepare("UPDATE paiements SET statut = 'refuse' WHERE id_inscription = ? AND statut = 'en_attente'")->execute([$idInscription]);
+        $pdo->prepare("UPDATE inscriptions SET statut = 'annulee' WHERE id_inscription = ?")->execute([$idInscription]);
+        if ($debut) $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($debut && $pdo->inTransaction()) $pdo->rollBack();
+        throw $ex;
+    }
+    try {
+        notifier($pdo, (int) $insc['id_eleve'], 'Votre inscription a été annulée par l\'administration' . ($motif !== '' ? ' : ' . $motif : '') . '.');
+    } catch (Throwable $ex) { error_log('[GOMA] Notification annulation inscription : ' . $ex->getMessage()); }
+    journaliser("Inscription #$idInscription annulée (élève #{$insc['id_eleve']})" . ($motif !== '' ? " motif: $motif" : ''), 'WARN', 'inscription');
 }
 function nb_notifs_non_lues(PDO $pdo, int $idUser): int {
     try {
@@ -107,6 +229,7 @@ function statut_paiement_libelle(?string $statut): string {
         'en_attente' => 'En attente de confirmation',
         'refuse' => 'Paiement refusé',
         'echoue' => 'Paiement échoué',
+        'rembourse' => 'Paiement remboursé',
         default => 'En attente de paiement',
     };
 }
@@ -116,6 +239,7 @@ function statut_inscription_libelle(?string $statut, ?string $statutPaiement): s
     return match ($statutPaiement) {
         'en_attente' => 'En attente de confirmation du paiement',
         'refuse' => 'Paiement refusé — à régulariser',
+        'rembourse' => 'Paiement remboursé',
         default => 'En attente de paiement',
     };
 }
