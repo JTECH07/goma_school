@@ -113,6 +113,7 @@ function generer_numero_recu(int $id_paiement): string {
     return 'GOMA-' . date('Ymd') . '-' . str_pad((string) $id_paiement, 4, '0', STR_PAD_LEFT);
 }
 function generer_reference_paiement(): string { return 'GS-' . strtoupper(bin2hex(random_bytes(6))); }
+function generer_reference_especes(): string { return 'ESP-' . strtoupper(bin2hex(random_bytes(4))); }
 
 function envoyer_email(string $dest, string $sujet, string $texte): bool {
     $from = env('MAIL_FROM');
