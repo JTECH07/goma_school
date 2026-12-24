@@ -194,6 +194,13 @@ details.edit-box summary{cursor:pointer}
 .status-attente{background:#FFF4E0;border:1px solid #F0C26B;color:#7A4A00}
 .status-ok{background:#EAF7EE;border:1px solid #A9DDBB;color:#146c2e}
 .status-refuse{background:var(--rouge-soft);border:1px solid #F0B8B2;color:var(--rouge)}
+.mm-card{margin:16px 0 18px;padding:18px 20px;border:2px solid var(--orange);border-radius:16px;background:linear-gradient(135deg,#FFF8EC,#FFFFFF);box-shadow:0 10px 26px rgba(232,118,26,.14)}
+.mm-card-head{display:flex;align-items:center;gap:9px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;font-weight:900;color:var(--rouge2)}
+.mm-card-head i{color:var(--orange);font-size:16px}
+.mm-number-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.mm-number{font-size:26px;font-weight:900;color:var(--rouge);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.mm-card p{margin-top:9px;font-size:13px;color:var(--muted);line-height:1.5}
+@media(max-width:640px){.mm-number{font-size:22px}}
 .detail-hero{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:center}
 .detail-hero img{border-radius:18px;box-shadow:var(--shadow);aspect-ratio:4/3;object-fit:cover;width:100%}
 .price-box{background:var(--rouge);color:#fff;border-radius:16px;padding:24px;margin-top:22px}
