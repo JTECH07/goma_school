@@ -15,7 +15,7 @@ Options -Indexes
   Require all denied
 </FilesMatch>
 # Bloquer les sources, sauvegardes, bases SQLite, logs et docs
-<FilesMatch "\.(env|sql|log|md|sqlite|sqlite3|db|bak|olds|ini|sh)$">
+<FilesMatch "\.(env|sql|log|md|sqlite|sqlite3|db|bak|old|ini|sh)$">
   Require all denied
 </FilesMatch>
 
