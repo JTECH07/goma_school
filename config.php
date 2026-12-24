@@ -8,8 +8,11 @@
         $ligne = trim($ligne);
         if ($ligne === '' || str_starts_with($ligne, '#') || !str_contains($ligne, '=')) continue;
         [$k, $v] = array_map('trim', explode('=', $ligne, 2));
+        if (strlen($v) >= 2 && (($v[0] === '"' && $v[-1] === '"') || ($v[0] === "'" && $v[-1] === "'"))) {
+            $v = substr($v, 1, -1);
+        }
         if (getenv($k) === false) putenv("$k=$v");
-        $_ENV[$k] = trim($v, "\"'");
+        $_ENV[$k] = $v;
     }
 })();
 
