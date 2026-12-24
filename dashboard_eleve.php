@@ -23,16 +23,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['nom'] = $nom;
             flash('ok', 'Profil mis à jour.');
         }
-    } elseif ($action === 'annuler_inscription') {
-        $idInsc = (int) ($_POST['id_inscription'] ?? 0);
-        $st = $pdo->prepare("SELECT * FROM inscriptions WHERE id_inscription=? AND id_eleve=?"); $st->execute([$idInsc, $id]); $insc = $st->fetch();
-        $paye = $pdo->prepare("SELECT COUNT(*) FROM paiements WHERE id_inscription=? AND statut='confirme'"); $paye->execute([$idInsc]);
-        if (!$insc || $insc['statut'] === 'confirmee' || (int)$paye->fetchColumn() > 0) flash('err', 'Annulation impossible : inscription confirmée ou déjà payée. Contactez l\'accueil.');
-        else {
-            $pdo->prepare("UPDATE inscriptions SET statut='annulee' WHERE id_inscription=?")->execute([$idInsc]);
-            notifier_admins($pdo, "{$_SESSION['nom']} a annulé son inscription en attente.", 'dashboard_admin.php');
-            flash('ok', 'Inscription annulée.');
-        }
     }
     header('Location: dashboard_eleve.php'); exit;
 }
@@ -99,16 +89,12 @@ entete_app('Mon espace', 'eleve');
 <tr><td><strong><?= e($i['formation_titre'] ?: $i['domaine_choisi']) ?></strong><br><small style="color:var(--muted)"><?= e($i['date_inscription']) ?></small></td>
 <td><?= e($i['site'] ?? '—') ?></td><td><?= number_format((int)$i['prix_snapshot'],0,',',' ') ?> FCFA</td>
 <td><span class="badge"><?= e(statut_inscription_libelle($i['statut'], $sp)) ?></span><?php if ($sp === 'en_attente'): ?><br><small style="color:#7A4A00"><i class="fa-solid fa-hourglass-half"></i> En attente de confirmation</small><?php elseif ($sp === 'confirme'): ?><br><small style="color:#146c2e"><i class="fa-solid fa-circle-check"></i> <?= e(statut_paiement_libelle($sp)) ?></small><?php endif; ?></td>
-<td><small><?php if ($i['statut'] === 'confirmee'): ?>Planning, évaluations, reçu des actions <i class="fa-solid fa-check" style="color:#146c2e"></i><?php elseif ($i['statut'] === 'annulee'): ?>Aucun accès<small><?php else: ?>Tableau de bord et modification de votre déclaration. Planning et reçu après confirmation.<small><?php endif; ?></small></td>
+<td><small><?php if ($i['statut'] === 'confirmee'): ?>Planning, évaluations et reçu officiel <i class="fa-solid fa-check" style="color:#146c2e"></i><?php elseif ($i['statut'] === 'annulee'): ?>Aucun accès<?php else: ?>Tableau de bord et suivi de votre paiement. Planning et reçu après confirmation.<?php endif; ?></small></td>
 <td><div class="row-actions">
 <?php if ($sp === 'confirme' && !empty($d['numero_recu'])): ?>
   <a class="btn btn-ghost btn-sm" href="generer_recu.php?id=<?= (int)$d['id_paiement'] ?>"><i class="fa-solid fa-receipt"></i> Reçu <?= e($d['numero_recu']) ?></a>
 <?php elseif ($i['statut'] !== 'annulee'): ?>
-  <a class="btn btn-primary btn-sm" href="paiement.php?id=<?= (int)$i['id_inscription'] ?>"><i class="fa-solid fa-credit-card"></i> <?= $sp === 'en_attente' ? 'Ma déclaration' : ($sp === 'refuse' ? 'Déclarer à nouveau' : 'Payer') ?></a>
-  <?php if ($sp === 'en_attente'): ?><a class="btn btn-edit btn-sm" href="paiement.php?id=<?= (int)$i['id_inscription'] ?>"><i class="fa-solid fa-pen"></i> Modifier</a><?php endif; ?>
-  <?php if ($i['statut'] !== 'confirmee'): ?>
-  <form method="POST" class="inline-form" onsubmit="return confirm('Annuler cette inscription ? Elle ne sera plus active.')"><?= csrf_field() ?><input type="hidden" name="action" value="annuler_inscription"><input type="hidden" name="id_inscription" value="<?= (int)$i['id_inscription'] ?>"><button class="btn btn-delete btn-sm"><i class="fa-solid fa-ban"></i> Annuler</button></form>
-  <?php endif; ?>
+  <a class="btn btn-primary btn-sm" href="paiement.php?id=<?= (int)$i['id_inscription'] ?>"><i class="fa-solid fa-credit-card"></i> Payer</a>
 <?php endif; ?>
 </div></td></tr>
 <?php endforeach; ?></tbody></table></div>
