@@ -1,6 +1,10 @@
 <?php
 require_once __DIR__ . '/bootstrap.php';
 auth_requise(['eleve','admin']); session_securiser();
+// Document personnel : jamais mis en cache par les navigateurs/proxys.
+header('Cache-Control: private, no-store, max-age=0');
+header('Pragma: no-cache');
+header('X-Robots-Tag: noindex, nofollow');
 $idPaiement = (int) ($_GET['id'] ?? 0);
 $st = $pdo->prepare("SELECT p.*, u.nom AS eleve_nom, u.email, i.domaine_choisi, f.titre AS formation_titre, i.site, r.numero_recu, r.date_generation
   FROM paiements p JOIN utilisateurs u ON u.id=p.id_eleve JOIN inscriptions i ON i.id_inscription=p.id_inscription
@@ -12,6 +16,7 @@ if ($_SESSION['role'] === 'eleve' && (int) $d['id_eleve'] !== (int) $_SESSION['i
 $mode = ($d['mode_paiement'] ?? '') === 'especes' ? 'Espèces (accueil)' : 'Mobile Money';
 $retour = ($_SESSION['role'] ?? '') === 'admin' ? 'dashboard_admin.php#paiements' : 'dashboard_eleve.php';
 $libelleRetour = ($_SESSION['role'] ?? '') === 'admin' ? 'Retour à l\'administration' : 'Retour à mon espace';
+journaliser("Reçu {$d['numero_recu']} consulté (paiement #$idPaiement, mode $mode) par " . ($_SESSION['role'] ?? ''), 'INFO', 'paiement');
 ?>
 <!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reçu <?= e($d['numero_recu']) ?> — GOMA School</title>
@@ -27,7 +32,7 @@ $libelleRetour = ($_SESSION['role'] ?? '') === 'admin' ? 'Retour à l\'administr
     <tr><td style="padding:8px;border-bottom:1px solid #eee;color:#666">Élève</td><td style="padding:8px;border-bottom:1px solid #eee"><?= e($d['eleve_nom']) ?></td></tr>
     <tr><td style="padding:8px;border-bottom:1px solid #eee;color:#666">Formation</td><td style="padding:8px;border-bottom:1px solid #eee"><?= e($d['formation_titre'] ?: $d['domaine_choisi']) ?><?= !empty($d['site']) ? ' — ' . e($d['site']) : '' ?></td></tr>
     <tr><td style="padding:8px;border-bottom:1px solid #eee;color:#666">Montant</td><td style="padding:8px;border-bottom:1px solid #eee;font-size:20px;font-weight:900"><?= number_format((float)$d['montant'],0,',',' ') ?> FCFA</td></tr>
-    <tr><td style="padding:8px;border-bottom:1px solid #eee;color:#666">Mode</td><td style="padding:8px;border-bottom:1px solid #eee"><?= e($mode) ?><?= !empty($d['reference']) ? ' · Réf. ' . e($d['reference']) : '' ?></td></tr>
+    <tr><td style="padding:8px;border-bottom:1px solid #eee;color:#666">Mode</td><td style="padding:8px;border-bottom:1px solid #eee"><?= e($mode) ?><?= !empty($d['reference']) ? ' · Réf. ' . e($d['reference']) : '' ?><?= !empty($d['reference_client']) ? ' · Réf. client ' . e($d['reference_client']) : '' ?></td></tr>
     <tr><td style="padding:8px;color:#666">Date</td><td style="padding:8px"><?= e(date('d/m/Y', strtotime($d['date_paiement']))) ?></td></tr>
   </table>
   <p style="color:#666;font-size:13px;margin-top:22px">Document officiel GOMA School Int'l. Pour toute réclamation, présentez ce reçu à l'administration.</p>
