@@ -15,10 +15,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $valide) {
     if (!mdp_valide($mdp)) $erreur = 'Mot de passe trop faible : 10 caractères minimum, lettres et chiffres.';
     elseif ($mdp !== $conf) $erreur = 'Les mots de passe ne correspondent pas.';
     else {
-        $pdo->prepare("UPDATE utilisateurs SET mot_de_passe = ? WHERE id = ?")
+        // Révocation des sessions existantes : incrément de auth_version.
+        $pdo->prepare("UPDATE utilisateurs SET mot_de_passe = ?, doit_changer_mdp = 0, auth_version = auth_version + 1 WHERE id = ?")
             ->execute([password_hash($mdp, PASSWORD_DEFAULT), $userId]);
         $pdo->prepare("UPDATE reset_mdp SET utilise = 1 WHERE id_user = ?")->execute([$userId]);
-        journaliser('Mot de passe réinitialisé pour #' . $userId);
+        journaliser("Mot de passe réinitialisé par lien e-mail pour l'utilisateur #$userId (sessions révoquées)", 'INFO', 'auth');
         $succes = true;
     }
 }
