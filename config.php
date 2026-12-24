@@ -29,3 +29,11 @@ function whatsapp_url(): string {
     $n = preg_replace('/\D/', '', env('WHATSAPP_NUMBER'));
     return $n ? 'https://wa.me/' . $n : '';
 }
+/** Numéro Mobile Money de l'école, affiché aux élèves sur la page de paiement. */
+function mobile_money_number(): string {
+    return env('MOBILE_MONEY_NUMBER', '+229 01 XX XX XX XX');
+}
+function mobile_money_tel_url(): string {
+    $n = preg_replace('/[^0-9+]/', '', mobile_money_number());
+    return $n !== '' ? 'tel:' . $n : '';
+}
