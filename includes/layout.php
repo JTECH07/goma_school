@@ -48,7 +48,7 @@ function entete(string $titre, string $description = '', string $actif = ''): vo
       <?php if ($connecte): ?>
         <a href="<?= e(dashboard_pour_role($_SESSION['role'] ?? 'eleve')) ?>"><i class="fa-solid fa-user"></i> Mon espace</a>
         <a href="notifications.php" aria-label="Notifications"><i class="fa-solid fa-bell"></i><?php global $pdo; $nb = $pdo ? nb_notifs_non_lues($pdo, (int)$_SESSION['id']) : 0; if ($nb > 0): ?> <span class="badge"><?= $nb ?></span><?php endif; ?></a>
-        <a href="deconnexion.php"><i class="fa-solid fa-right-from-bracket"></i> Déconnexion</a>
+        <a href="deconnexion.php?token=<?= e(csrf_token()) ?>"><i class="fa-solid fa-right-from-bracket"></i> Déconnexion</a>
       <?php endif; ?>
     </nav>
     <?php if (!$connecte): ?>
@@ -78,11 +78,105 @@ function pied(): void {
       <p><i class="fa-solid fa-envelope"></i> <a href="mailto:<?= e(env('MAIL_FROM')) ?>" style="display:inline"><?= e(env('MAIL_FROM') ?: 'Via le formulaire de contact') ?></a></p>
     </div>
   </div>
-  <div class="wrap foot-copy">© <?= date('Y') ?> GOMA School Int'l — Tous droits réservés.</div>
+  <div class="wrap foot-copy">© <?= date('Y') ?> GOMA School Int'l — Tous droits réservés. <span class="foot-legal"><a href="mentions_legales.php">Mentions légales</a> · <a href="politique_confidentialite.php">Politique de confidentialité</a> · <a href="conditions_inscription.php">Conditions d'inscription</a></span></div>
 </footer>
+<?php modale_confirmation(); ?>
 <script>document.querySelectorAll('.menu a').forEach(function(a){a.addEventListener('click',function(){var t=document.getElementById('menu-toggle');if(t)t.checked=false})});</script>
 </body>
 </html>
+<?php
+}
+/** Modale de confirmation unique du site : remplace les confirm() natifs du navigateur. */
+function modale_confirmation(): void {
+    ?>
+<div id="goma-modal" class="modal-backdrop" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="goma-modal-title" aria-describedby="goma-modal-desc" tabindex="-1">
+    <div class="modal-icon" id="goma-modal-icon" aria-hidden="true"><i class="fa-solid fa-circle-question"></i></div>
+    <h2 id="goma-modal-title">Confirmation</h2>
+    <p id="goma-modal-desc"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" id="goma-modal-cancel">Annuler</button>
+      <button type="button" class="btn btn-primary" id="goma-modal-ok">Confirmer</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var backdrop = document.getElementById('goma-modal');
+  if (!backdrop) return;
+  var card = backdrop.querySelector('.modal-card');
+  var titre = document.getElementById('goma-modal-title');
+  var desc = document.getElementById('goma-modal-desc');
+  var btnOk = document.getElementById('goma-modal-ok');
+  var btnAnnuler = document.getElementById('goma-modal-cancel');
+  var icone = document.getElementById('goma-modal-icon');
+  var formCourant = null, submitterCourant = null, focusAvant = null;
+  function ouvrir(form, submitter, opts) {
+    formCourant = form; submitterCourant = submitter || null; focusAvant = document.activeElement;
+    var danger = (opts.variant || '') === 'danger';
+    titre.textContent = opts.title || 'Confirmation';
+    desc.textContent = opts.text || 'Confirmez-vous cette action ?';
+    btnOk.textContent = opts.ok || (danger ? 'Confirmer' : 'OK');
+    btnOk.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
+    icone.className = 'modal-icon' + (danger ? ' danger' : '');
+    icone.innerHTML = danger ? '<i class="fa-solid fa-triangle-exclamation"></i>' : '<i class="fa-solid fa-circle-question"></i>';
+    backdrop.hidden = false;
+    document.body.classList.add('modal-open');
+    setTimeout(function () { btnAnnuler.focus(); }, 0);
+  }
+  function fermer() {
+    backdrop.hidden = true;
+    document.body.classList.remove('modal-open');
+    formCourant = null; submitterCourant = null;
+    if (focusAvant && typeof focusAvant.focus === 'function') focusAvant.focus();
+  }
+  function confirmer() {
+    var f = formCourant, s = submitterCourant;
+    fermer();
+    if (!f) return;
+    f.dataset.gomaConfirmed = '1';
+    if (typeof f.requestSubmit === 'function') {
+      try { f.requestSubmit(s && s.form === f ? s : undefined); } catch (e) { f.requestSubmit(); }
+    } else { f.submit(); }
+  }
+  document.addEventListener('click', function (ev) {
+    var cible = ev.target instanceof Element ? ev.target.closest('button[type="submit"][data-confirm], input[type="submit"][data-confirm]') : null;
+    if (!cible || !cible.form || backdrop.hidden === false) return;
+    ev.preventDefault();
+    ouvrir(cible.form, cible, {
+      title: cible.dataset.confirmTitle, text: cible.dataset.confirm,
+      ok: cible.dataset.confirmOk, variant: cible.dataset.confirmVariant
+    });
+  }, true);
+  document.addEventListener('submit', function (ev) {
+    var f = ev.target;
+    if (!(f instanceof HTMLFormElement)) return;
+    if (f.dataset.gomaConfirmed === '1') { delete f.dataset.gomaConfirmed; return; }
+    var sub = ev.submitter || null;
+    if (sub && sub.dataset && sub.dataset.confirm) {
+      ev.preventDefault();
+      ouvrir(f, sub, { title: sub.dataset.confirmTitle, text: sub.dataset.confirm, ok: sub.dataset.confirmOk, variant: sub.dataset.confirmVariant });
+      return;
+    }
+    if (!f.dataset.confirm) return;
+    ev.preventDefault();
+    ouvrir(f, sub, { title: f.dataset.confirmTitle, text: f.dataset.confirm, ok: f.dataset.confirmOk, variant: f.dataset.confirmVariant });
+  });
+  btnAnnuler.addEventListener('click', fermer);
+  btnOk.addEventListener('click', confirmer);
+  backdrop.addEventListener('mousedown', function (ev) { if (ev.target === backdrop) fermer(); });
+  document.addEventListener('keydown', function (ev) {
+    if (backdrop.hidden) return;
+    if (ev.key === 'Escape') { ev.preventDefault(); fermer(); return; }
+    if (ev.key === 'Tab') {
+      var focusables = [btnAnnuler, btnOk];
+      var i = focusables.indexOf(document.activeElement);
+      if (ev.shiftKey) { if (i <= 0) { ev.preventDefault(); btnOk.focus(); } }
+      else if (i === focusables.length - 1 || i === -1) { ev.preventDefault(); btnAnnuler.focus(); }
+    }
+  });
+})();
+</script>
 <?php
 }
 function cloche_notifications(): void {
@@ -128,10 +222,10 @@ function cloche_notifications(): void {
     </details>
     <?php
 }
-function entete_app(string $titre, string $role): void {
+function entete_app(string $titre, string $role, bool $onglets = true): void {
     $liens = match ($role) {
         'professeur' => [['accueil','fa-house','Accueil'],['eleves','fa-users','Élèves'],['cours','fa-book-open','Cours'],['planning','fa-calendar-days','Planning'],['evaluations','fa-star','Évaluations']],
-        'admin' => [['accueil','fa-chart-line','Vue d\'ensemble'],['paiements','fa-credit-card','Paiements'],['formations','fa-graduation-cap','Formations'],['professeurs','fa-chalkboard-user','Professeurs'],['messages','fa-envelope','Messages'],['eleves','fa-users','Élèves']],
+        'admin' => [['accueil','fa-chart-line','Vue d\'ensemble'],['paiements','fa-credit-card','Paiements'],['formations','fa-graduation-cap','Formations'],['professeurs','fa-chalkboard-user','Professeurs'],['messages','fa-envelope','Messages'],['eleves','fa-users','Élèves'],['historique','fa-clock-rotate-left','Historique']],
         default => [['accueil','fa-house','Accueil']],
     };
     ?>
@@ -144,15 +238,23 @@ function entete_app(string $titre, string $role): void {
   <a class="brand" href="index.php"><span class="brand-dot"><i class="fa-solid fa-music"></i></span><span><span class="brand-name">GOMA <em>School</em> Int'l</span><span class="brand-sub">École de musique</span></span></a>
   <span class="app-user"><i class="fa-solid fa-circle-user"></i> <?= e($_SESSION['nom'] ?? '') ?> <span class="badge"><?= e($_SESSION['role'] ?? '') ?></span></span>
   <?php cloche_notifications(); ?>
-  <a class="btn btn-ghost btn-sm" href="deconnexion.php"><i class="fa-solid fa-right-from-bracket"></i> Déconnexion</a>
+  <a class="btn btn-ghost btn-sm" href="mon_compte.php"><i class="fa-solid fa-user-gear"></i> Mon compte</a>
+  <form method="POST" action="deconnexion.php" class="inline-form"><?= csrf_field() ?><button class="btn btn-ghost btn-sm" type="submit"><i class="fa-solid fa-right-from-bracket"></i> Déconnexion</button></form>
 </div></header>
+<?php if ($onglets): ?>
 <nav class="tabs" role="tablist" aria-label="Sections de l'espace"><div class="wrap tabs-in">
 <?php foreach ($liens as $i => [$cle, $ic, $lib]): ?>
   <button type="button" role="tab" data-tab="<?= e($cle) ?>" class="<?= $i===0?'on':'' ?>" aria-selected="<?= $i===0?'true':'false' ?>"><i class="fa-solid <?= e($ic) ?>"></i> <?= e($lib) ?></button>
 <?php endforeach; ?>
 </div></nav>
+<?php endif; ?>
 <main class="wrap app-main">
+<?php if (!empty($_SESSION['doit_changer_mdp'])): ?><div class="status-note status-attente" role="status"><i class="fa-solid fa-key"></i> Vous utilisez un mot de passe provisoire. <a class="link" href="mon_compte.php">Changez-le dès maintenant</a> pour sécuriser votre compte.</div><?php endif; ?>
 <?php if ($f = flash_recuperer()): ?><div class="alert <?= $f['type']==='ok'?'alert-ok':'alert-err' ?>" role="status"><i class="fa-solid <?= $f['type']==='ok'?'fa-circle-check':'fa-circle-exclamation' ?>"></i> <?= e($f['msg']) ?></div><?php endif; ?>
 <?php
 }
-function pied_app(): void { echo '</main><script>document.querySelectorAll("[data-tab]").forEach(function(b){b.addEventListener("click",function(){document.querySelectorAll("[data-tab]").forEach(function(x){x.classList.toggle("on",x===b);x.setAttribute("aria-selected",x===b?"true":"false")});document.querySelectorAll(".tab-panel").forEach(function(p){p.classList.toggle("on",p.id==="p-"+b.dataset.tab)});location.hash=b.dataset.tab})});if(location.hash){var t=document.querySelector("[data-tab=\\""+location.hash.slice(1)+"\\"]");if(t)t.click()}</script></body></html>'; }
+function pied_app(): void {
+    echo '</main>';
+    modale_confirmation();
+    echo '<script>document.querySelectorAll("[data-tab]").forEach(function(b){b.addEventListener("click",function(){document.querySelectorAll("[data-tab]").forEach(function(x){x.classList.toggle("on",x===b);x.setAttribute("aria-selected",x===b?"true":"false")});document.querySelectorAll(".tab-panel").forEach(function(p){p.classList.toggle("on",p.id==="p-"+b.dataset.tab)});location.hash=b.dataset.tab})});if(location.hash){var t=document.querySelector("[data-tab=\""+location.hash.slice(1)+"\"]");if(t)t.click()}</script></body></html>';
+}
