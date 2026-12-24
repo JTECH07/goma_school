@@ -263,8 +263,10 @@ def main() -> int:
     # ---------- 6. Admin : modales, encaissement espèces, reçu, historique ----------
     admin, page, url = login("admin@gomaschool.bj", "Admin12345secret")
     check("dashboard_admin.php" in url, "connexion admin")
-    st, body, _, _ = admin.get("/dashboard_admin.php")
+    st, body, headers, _ = admin.get("/dashboard_admin.php")
     check('id="goma-modal"' in body and "data-confirm=" in body, "modale de confirmation intégrée sur l'admin")
+    check("no-store" in {k.lower(): v for k, v in headers.items()}.get("cache-control", ""),
+          "espace connecté : réponses privées non mises en cache")
     check("confirm(" not in body.replace("confirmation", "").replace("confirmé", "").replace("confirmer", "").replace("confirm-", ""),
           "aucun confirm() natif dans l'admin")
     check('data-tab="historique"' in body and "Historique des actions" in body, "onglet Historique présent")
