@@ -7,7 +7,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verifier();
     $action = $_POST['action'] ?? '';
     if ($action === 'lire_notifs') {
-        $pdo->prepare("UPDATE notifications SET lu = 1 WHERE id_eleve = ?")->execute([$id]);
         $pdo->prepare("UPDATE notifications_utilisateur SET lu = 1 WHERE id_utilisateur = ?")->execute([$id]);
         flash('ok', 'Notifications marquées comme lues.');
     } elseif ($action === 'modifier_profil') {
@@ -17,10 +16,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($nom === '') flash('err', 'Le nom est requis.');
         elseif ($tel !== '' && !valider_telephone($tel)) flash('err', 'Téléphone invalide.');
         elseif ($tutTel !== '' && !valider_telephone($tutTel)) flash('err', 'Téléphone du tuteur invalide.');
+        elseif ($dob !== null && (strtotime((string) $dob) === false || strtotime((string) $dob) > time())) flash('err', 'Date de naissance invalide.');
         else {
             $pdo->prepare("UPDATE utilisateurs SET nom=?, telephone=?, date_naissance=? WHERE id=?")->execute([$nom, $tel ?: null, $dob, $id]);
             $pdo->prepare("UPDATE eleves SET niveau_actuel=?, tuteur_nom=?, tuteur_telephone=? WHERE id=?")->execute([$niv, $tutNom ?: null, $tutTel ?: null, $id]);
             $_SESSION['nom'] = $nom;
+            journaliser("Profil élève modifié (#$id)", 'INFO', 'eleve');
             flash('ok', 'Profil mis à jour.');
         }
     }
@@ -52,9 +53,9 @@ if ($aInscriptionConfirmee) {
     $st->execute([$id, date('Y-m-d H:i:s')]); $planning = $st->fetchAll();
 }
 
-$st = $pdo->prepare("SELECT * FROM notifications WHERE id_eleve=? ORDER BY created_at DESC LIMIT 15");
+$st = $pdo->prepare("SELECT * FROM notifications_utilisateur WHERE id_utilisateur=? ORDER BY created_at DESC LIMIT 15");
 $st->execute([$id]); $notifs = $st->fetchAll();
-$nbNotifs = count(array_filter($notifs, fn($n) => (int)$n['lu'] === 0));
+$nbNotifs = nb_notifs_non_lues($pdo, $id);
 $moyenne = $notes ? round(array_sum(array_column($notes,'valeur'))/count($notes),2) : null;
 
 entete_app('Mon espace', 'eleve');
@@ -122,7 +123,7 @@ entete_app('Mon espace', 'eleve');
 <?php if (!$notifs): ?><p class="empty">Aucune notification.</p>
 <?php else: ?>
 <ul style="list-style:none">
-<?php foreach ($notifs as $n): ?><li style="padding:10px 0;border-top:1px solid var(--line)"><?= (int)$n['lu']===0 ? '<i class="fa-solid fa-circle" style="color:var(--orange);font-size:8px"></i> ' : '' ?><?= e($n['message']) ?> <small style="color:var(--muted)">— <?= e(date('d/m à H:i', strtotime($n['created_at']))) ?></small></li><?php endforeach; ?>
+<?php foreach ($notifs as $n): ?><li style="padding:10px 0;border-top:1px solid var(--line)"><?= (int)$n['lu']===0 ? '<i class="fa-solid fa-circle" style="color:var(--orange);font-size:8px"></i> ' : '' ?><?php if (!empty($n['lien'])): ?><a class="link" href="<?= e($n['lien']) ?>"><?= e($n['message']) ?></a><?php else: ?><?= e($n['message']) ?><?php endif; ?> <small style="color:var(--muted)">— <?= e(date('d/m à H:i', strtotime($n['created_at']))) ?></small></li><?php endforeach; ?>
 </ul>
 <?php if ($nbNotifs): ?><form method="POST" class="inline-form"><?= csrf_field() ?><input type="hidden" name="action" value="lire_notifs"><button class="btn btn-ghost btn-sm" style="margin-top:12px"><i class="fa-solid fa-envelope-open"></i> Marquer tout comme lu</button></form><?php endif; ?>
 <?php endif; ?></section>
