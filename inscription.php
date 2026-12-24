@@ -5,6 +5,12 @@ $nouvelle = !empty($_SESSION['id']) && ($_SESSION['role'] ?? '') === 'eleve' && 
 if (!empty($_SESSION['id']) && !$nouvelle) { header('Location: ' . dashboard_pour_role($_SESSION['role'])); exit; }
 $formations = formations_actives($pdo);
 $preselection = trim((string) ($_POST['preselection'] ?? $_GET['formation'] ?? ''));
+// Les pages Cours/Formation passent le slug de la formation : on le résout en ID pour présélectionner l'étape 2.
+if ($preselection !== '' && !ctype_digit($preselection)) {
+    foreach ($formations as $f) {
+        if (($f['slug'] ?? '') === $preselection) { $preselection = (string) $f['id']; break; }
+    }
+}
 $error = '';
 $etape = ((int) ($_POST['etape'] ?? $_GET['etape'] ?? 1)) === 2 ? 2 : 1;
 
@@ -23,6 +29,11 @@ if (!$nouvelle && $_SERVER['REQUEST_METHOD'] === 'GET' && $etape === 1) {
 // --- Élève connecté : ajout d'une formation (formulaire court) ---
 if ($nouvelle && $_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verifier();
+    if (!taux_limite_autorise($pdo, 'inscription:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 30, 60)) {
+        flash('err', 'Trop d\'inscriptions depuis cette connexion. Réessayez dans une heure.');
+        header('Location: dashboard_eleve.php'); exit;
+    }
+    taux_limite_noter($pdo, 'inscription:' . ($_SERVER['REMOTE_ADDR'] ?? ''));
     $fid = (int) ($_POST['formation_id'] ?? 0); $site = trim($_POST['site'] ?? '');
     $mode = ($_POST['mode_paiement'] ?? '') === 'especes' ? 'especes' : 'mobile_money';
     $formation = null; foreach ($formations as $f) if ((int)$f['id'] === $fid) $formation = $f;
@@ -31,7 +42,7 @@ if ($nouvelle && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $uid = (int) $_SESSION['id'];
         $idInsc = creer_inscription_eleve($pdo, $uid, $formation, $site, $mode);
         notifier_nouvelle_inscription($pdo, $uid, $_SESSION['nom'], $formation, $site, $mode);
-        journaliser("Inscription #$idInsc ajoutée par l'élève #$uid (mode=$mode)");
+        journaliser("Inscription #$idInsc ajoutée par l'élève #$uid — {$formation['titre']} ($site, mode=$mode)", 'INFO', 'inscription');
         rediriger_apres_inscription($idInsc, $mode);
     }
 }
@@ -39,6 +50,10 @@ if ($nouvelle && $_SERVER['REQUEST_METHOD'] === 'POST') {
 // --- Inscription publique en deux étapes : 1) compte, 2) formation & paiement ---
 if (!$nouvelle && $_SERVER['REQUEST_METHOD'] === 'POST' && $etape === 1) {
     csrf_verifier();
+    if (!taux_limite_autorise($pdo, 'inscription:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 30, 60)) {
+        $error = 'Trop de tentatives d\'inscription depuis cette connexion. Réessayez dans une heure.';
+    } else {
+    taux_limite_noter($pdo, 'inscription:' . ($_SERVER['REMOTE_ADDR'] ?? ''));
     $nom = trim($_POST['nom'] ?? ''); $email = trim(strtolower($_POST['email'] ?? ''));
     $tel = trim($_POST['telephone'] ?? ''); $dob = trim($_POST['date_naissance'] ?? '');
     $mdp = $_POST['mot_de_passe'] ?? ''; $conf = $_POST['confirmation'] ?? '';
@@ -59,6 +74,7 @@ if (!$nouvelle && $_SERVER['REQUEST_METHOD'] === 'POST' && $etape === 1) {
             ];
             header('Location: inscription.php?etape=2'); exit;
         }
+    }
     }
 }
 
@@ -90,7 +106,7 @@ if (!$nouvelle && $_SERVER['REQUEST_METHOD'] === 'POST' && $etape === 2) {
                 session_regenerate_id(true);
                 $_SESSION['id'] = $id; $_SESSION['nom'] = $draft['nom']; $_SESSION['email'] = $draft['email']; $_SESSION['role'] = 'eleve';
                 notifier_nouvelle_inscription($pdo, $id, $draft['nom'], $formation, $site, $mode);
-                journaliser('Inscription élève créée #' . $idInsc . ' (mode=' . $mode . ')');
+                journaliser("Inscription élève #$idInsc créée par #$id — {$formation['titre']} ($site, mode=$mode)", 'INFO', 'inscription');
                 rediriger_apres_inscription($idInsc, $mode);
             }
         } catch (Throwable $ex) {
@@ -191,5 +207,6 @@ entete('Inscription', 'Créez votre compte élève GOMA School et choisissez vot
     <button class="btn btn-primary" type="submit" style="width:100%">Créer mon compte et continuer</button>
   </form>
   <?php endif; ?>
+  <p class="hint" style="margin-top:14px">En créant votre compte, vous acceptez les <a class="link" href="conditions_inscription.php">conditions d'inscription</a>, la <a class="link" href="politique_confidentialite.php">politique de confidentialité</a> et les <a class="link" href="mentions_legales.php">mentions légales</a>.</p>
 </div></div></main>
 <?php pied(); ?>
