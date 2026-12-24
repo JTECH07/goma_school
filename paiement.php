@@ -19,40 +19,24 @@ if ($dernier && $dernier['statut'] === 'confirme') {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verifier();
-    $action = $_POST['action'] ?? 'declarer';
-    if ($action === 'supprimer_declaration') {
-        if ($dernier && $dernier['statut'] === 'en_attente') {
-            $pdo->prepare("DELETE FROM paiements WHERE id_paiement=? AND id_eleve=?")->execute([$dernier['id_paiement'], $idEleve]);
-            notifier_admins($pdo, "{$_SESSION['nom']} a supprimé sa déclaration de paiement en attente.", 'dashboard_admin.php#paiements');
-            flash('ok', 'Déclaration supprimée. Vous pouvez déclarer un nouveau paiement.');
-        } else flash('err', 'Aucune déclaration en attente à supprimer.');
-        header('Location: paiement.php?id=' . $idInsc); exit;
-    }
     $mode = 'mobile_money'; // Unique mode accepté : Mobile Money.
     $tel = trim($_POST['telephone_mm'] ?? '');
     $refDonnee = trim($_POST['reference_donnee'] ?? '');
-    if (!valider_telephone($tel)) $erreur = 'Numéro Mobile Money invalide.';
+    if ($dernier && $dernier['statut'] === 'en_attente') {
+        $erreur = 'Une déclaration est déjà en attente de confirmation. Vous serez notifié dès sa validation par l\'administration.';
+    } elseif (!valider_telephone($tel)) $erreur = 'Numéro Mobile Money invalide.';
     elseif ($refDonnee === '') $erreur = 'Indiquez la référence de la transaction Mobile Money (reçue par SMS/USSD).';
     else {
         // Montant et formation viennent du serveur (prix_snapshot), jamais du formulaire.
         $montant = (int) $insc['prix_snapshot'];
-        if ($dernier && $dernier['statut'] === 'en_attente') {
-            // Modification de la déclaration en cours (référence interne conservée).
-            $ref = $dernier['reference'];
-            $pdo->prepare("UPDATE paiements SET mode_paiement=?, telephone_mm=?, date_paiement=? WHERE id_paiement=? AND statut='en_attente'")
-                ->execute([$mode, $tel ?: null, date('Y-m-d'), $dernier['id_paiement']]);
-            $msgAdmin = "Déclaration modifiée par {$_SESSION['nom']} ($ref) — toujours en attente de confirmation";
-            $flashMsg = "Déclaration mise à jour (référence $ref). Statut : en attente de confirmation.";
-        } else {
-            $ref = generer_reference_paiement();
-            $pdo->prepare("INSERT INTO paiements (montant,date_paiement,mode_paiement,telephone_mm,reference,statut,id_eleve,id_inscription) VALUES (?,?,?,?,?, 'en_attente', ?, ?)")
-                ->execute([$montant, date('Y-m-d'), $mode, $tel ?: null, $ref, $idEleve, $idInsc]);
-            $msgAdmin = "Paiement déclaré par {$_SESSION['nom']} : " . number_format($montant,0,',',' ') . " FCFA ($ref) — en attente de confirmation";
-            $flashMsg = "Paiement déclaré (référence $ref). Statut : en attente de confirmation par l'administration.";
-        }
+        $ref = generer_reference_paiement();
+        $pdo->prepare("INSERT INTO paiements (montant,date_paiement,mode_paiement,telephone_mm,reference,statut,id_eleve,id_inscription) VALUES (?,?,?,?,?, 'en_attente', ?, ?)")
+            ->execute([$montant, date('Y-m-d'), $mode, $tel ?: null, $ref, $idEleve, $idInsc]);
+        $msgAdmin = "Paiement déclaré par {$_SESSION['nom']} : " . number_format($montant,0,',',' ') . " FCFA ($ref) — en attente de confirmation";
+        $flashMsg = "Paiement déclaré (référence $ref). Statut : en attente de confirmation par l'administration.";
         notifier_admins($pdo, $msgAdmin, 'dashboard_admin.php#paiements');
         notifier_user($pdo, $idEleve, "Votre paiement ($ref) est en attente de confirmation par l'administration.", 'dashboard_eleve.php');
-        journaliser("Paiement $ref statut=en_attente (déclaré/modifié par l'élève)");
+        journaliser("Paiement $ref statut=en_attente (déclaré par l'élève)");
         flash('ok', $flashMsg);
         header('Location: dashboard_eleve.php'); exit;
     }
@@ -73,24 +57,33 @@ entete_app('Paiement', 'eleve');
   <?php endif; ?>
   <?php if ($erreur): ?><div class="alert alert-err"><?= e($erreur) ?></div><?php endif; ?>
 
+  <?php $mmNumero = mobile_money_number(); $mmTel = mobile_money_tel_url(); ?>
+  <div class="mm-card">
+    <div class="mm-card-head"><i class="fa-solid fa-mobile-screen-button"></i> Numéro Mobile Money de l'école</div>
+    <div class="mm-number-row">
+      <strong class="mm-number"><?= e($mmNumero) ?></strong>
+      <?php if ($mmTel): ?><a class="btn btn-ghost btn-sm" href="<?= e($mmTel) ?>"><i class="fa-solid fa-phone"></i> Appeler</a><?php endif; ?>
+      <button class="btn btn-ghost btn-sm" type="button" data-copier="<?= e($mmNumero) ?>" onclick="if(navigator.clipboard){navigator.clipboard.writeText(this.dataset.copier);this.innerHTML='<i class=&quot;fa-solid fa-check&quot;></i> Copié'}"><i class="fa-regular fa-copy"></i> Copier</button>
+    </div>
+    <p>Paiement par Mobile Money uniquement : transférez exactement <strong><?= number_format((int)$insc['prix_snapshot'],0,',',' ') ?> FCFA</strong> à ce numéro, puis déclarez votre paiement ci-dessous avec la référence reçue par SMS/USSD.</p>
+  </div>
+
+  <?php if (!$enAttente): ?>
   <form method="POST" novalidate><?= csrf_field() ?>
     <input type="hidden" name="id_inscription" value="<?= (int)$idInsc ?>"><input type="hidden" name="action" value="declarer">
-    <div class="status-note status-ok" style="margin-top:0"><i class="fa-solid fa-mobile-screen-button"></i> <strong>Paiement par Mobile Money uniquement.</strong><br>Effectuez le transfert vers le numéro de l'école, puis indiquez ci-dessous votre numéro et la référence de transaction reçue par SMS/USSD.</div>
-    <div class="f"><label for="tel">Numéro Mobile Money utilisé <span class="req">*</span></label><input id="tel" name="telephone_mm" required value="<?= e($prefTel) ?>" placeholder="+229 01 …"></div>
+    <div class="f"><label for="tel">Votre numéro Mobile Money utilisé <span class="req">*</span></label><input id="tel" name="telephone_mm" required value="<?= e($prefTel) ?>" placeholder="+229 01 …"></div>
     <div class="f"><label for="ref">Référence de transaction Mobile Money <span class="req">*</span></label><input id="ref" name="reference_donnee" required value="<?= e($_POST['reference_donnee'] ?? '') ?>" placeholder="Ex. TXN… reçue par SMS">
       <p class="hint">Obligatoire : elle permet à l'administration de vérifier puis confirmer votre paiement.</p></div>
-    <button class="btn btn-primary" type="submit" style="width:100%"><i class="fa-solid fa-paper-plane"></i> <?= $enAttente ? 'Mettre à jour ma déclaration' : 'Déclarer le paiement de ' . number_format((int)$insc['prix_snapshot'],0,',',' ') . ' FCFA' ?></button>
+    <button class="btn btn-primary" type="submit" style="width:100%"><i class="fa-solid fa-paper-plane"></i> Payer <?= number_format((int)$insc['prix_snapshot'],0,',',' ') ?> FCFA</button>
   </form>
-  <?php if ($enAttente): ?>
-  <form method="POST" style="margin-top:12px" onsubmit="return confirm('Supprimer cette déclaration en attente ?')"><?= csrf_field() ?>
-    <input type="hidden" name="id_inscription" value="<?= (int)$idInsc ?>"><input type="hidden" name="action" value="supprimer_declaration">
-    <button class="btn btn-delete" type="submit" style="width:100%"><i class="fa-solid fa-trash"></i> Supprimer ma déclaration en attente</button></form>
+  <?php else: ?>
+  <p style="margin-top:16px"><a class="btn btn-ghost" href="dashboard_eleve.php" style="width:100%"><i class="fa-solid fa-arrow-left"></i> Retour à mon espace</a></p>
   <?php endif; ?>
 
   <div class="status-note status-attente" style="margin-top:22px">
-    <strong><i class="fa-solid fa-lock"></i> Pendant l'attente de confirmation, vous pouvez :</strong> consulter votre tableau de bord, vos notifications<?= $enAttente ? ', modifier ou supprimer votre déclaration' : '' ?>.<br>
+    <strong><i class="fa-solid fa-lock"></i> Pendant l'attente de confirmation :</strong> consultez votre tableau de bord et vos notifications pour suivre l'avancement de votre dossier.<br>
     <strong>Après confirmation et reçu :</strong> accès au planning de vos séances, évaluations du professeur et reçu officiel.
   </div>
-  <p class="hint">Aucun montant n'est débité automatiquement par ce site : le transfert Mobile Money se fait vers le numéro de l'école, ce formulaire sert à déclarer le paiement pour vérification.</p>
+  <p class="hint">Aucun montant n'est débité automatiquement par ce site : le transfert Mobile Money se fait vers le numéro de l'école affiché ci-dessus, ce formulaire sert à déclarer le paiement pour vérification.</p>
 </section>
 <?php pied_app(); ?>
