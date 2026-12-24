@@ -20,6 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tel = trim($_POST['telephone'] ?? '');
         $dob = trim($_POST['date_naissance'] ?? '');
         $niv = trim($_POST['niveau'] ?? ($eleve['niveau_actuel'] ?? 'Débutant'));
+        if (!in_array($niv, ['Débutant','Intermédiaire','Avancé'], true)) $niv = $eleve['niveau_actuel'] ?? 'Débutant';
         $tutNom = trim($_POST['tuteur_nom'] ?? '');
         $tutTel = trim($_POST['tuteur_telephone'] ?? '');
         if ($nom === '') flash('err', 'Le nom est requis.');
