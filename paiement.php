@@ -27,23 +27,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $refDonnee = trim($_POST['reference_donnee'] ?? '');
     if ($action !== 'declarer') {
         $erreur = 'Action non autorisée.';
+        journaliser("Tentative d'action paiement non autorisée : $action", 'WARN', 'securite');
     } elseif ($paiementAccueil) {
         $erreur = 'Cette inscription est prévue pour un paiement en espèces à l\'accueil. Présentez-vous sur place pour régler : l\'administration activera votre accès après encaissement.';
+        journaliser("Tentative de déclaration Mobile Money sur inscription espèces #$idInsc", 'WARN', 'paiement');
     } elseif ($dernier && $dernier['statut'] === 'en_attente') {
         $erreur = 'Une déclaration est déjà en attente de confirmation. Vous serez notifié dès sa validation par l\'administration.';
     } elseif (!valider_telephone($tel)) $erreur = 'Numéro Mobile Money invalide.';
     elseif ($refDonnee === '') $erreur = 'Indiquez la référence de la transaction Mobile Money (reçue par SMS/USSD).';
     else {
-        // Montant et formation viennent du serveur (prix_snapshot), jamais du formulaire.
-        $montant = (int) $insc['prix_snapshot'];
-        $ref = generer_reference_paiement();
-        $pdo->prepare("INSERT INTO paiements (montant,date_paiement,mode_paiement,telephone_mm,reference,statut,id_eleve,id_inscription) VALUES (?,?,?,?,?, 'en_attente', ?, ?)")
-            ->execute([$montant, date('Y-m-d'), $mode, $tel ?: null, $ref, $idEleve, $idInsc]);
-        notifier_admins($pdo, "Paiement déclaré par {$_SESSION['nom']} : " . number_format($montant,0,',',' ') . " FCFA ($ref) — en attente de confirmation", 'dashboard_admin.php#paiements');
-        notifier_user($pdo, $idEleve, "Votre paiement ($ref) est en attente de confirmation par l'administration.", 'dashboard_eleve.php');
-        journaliser("Paiement $ref statut=en_attente (déclaré par l'élève)");
-        flash('ok', "Paiement déclaré (référence $ref). Statut : en attente de confirmation par l'administration.");
-        header('Location: dashboard_eleve.php'); exit;
+        // Vérifie que la référence client n'a pas déjà servi (anti-doublon de déclaration).
+        $chk = $pdo->prepare("SELECT COUNT(*) FROM paiements WHERE reference_client = ? AND statut IN ('en_attente','confirme')");
+        $chk->execute([$refDonnee]);
+        if ((int) $chk->fetchColumn() > 0) {
+            $erreur = 'Cette référence de transaction a déjà été utilisée pour un paiement. Vérifiez votre SMS/USSD.';
+            journaliser("Référence client déjà utilisée (inscription #$idInsc) : $refDonnee", 'WARN', 'paiement');
+        } else {
+            // Montant et formation viennent du serveur (prix_snapshot), jamais du formulaire.
+            $montant = (int) $insc['prix_snapshot'];
+            $ref = generer_reference_paiement();
+            $pdo->prepare("INSERT INTO paiements (montant,date_paiement,mode_paiement,telephone_mm,reference,reference_client,statut,id_eleve,id_inscription) VALUES (?,?,?,?,?,?, 'en_attente', ?, ?)")
+                ->execute([$montant, date('Y-m-d'), $mode, $tel ?: null, $ref, $refDonnee, $idEleve, $idInsc]);
+            notifier_admins($pdo, "Paiement déclaré par {$_SESSION['nom']} : " . number_format($montant,0,',',' ') . " FCFA — réf. client $refDonnee ($ref) — en attente de confirmation", 'dashboard_admin.php#paiements');
+            notifier_user($pdo, $idEleve, "Votre paiement ($ref) est en attente de confirmation par l'administration.", 'dashboard_eleve.php');
+            journaliser("Paiement $ref déclaré par l'élève #$idEleve (inscription #$idInsc, $montant FCFA, réf. client $refDonnee, tél. $tel)", 'INFO', 'paiement');
+            flash('ok', "Paiement déclaré (référence $ref). Statut : en attente de confirmation par l'administration.");
+            header('Location: dashboard_eleve.php'); exit;
+        }
     }
 }
 $enAttente = $dernier && $dernier['statut'] === 'en_attente';
@@ -63,7 +73,7 @@ entete_app('Paiement', 'eleve');
     <div class="status-note status-attente" role="status"><i class="fa-solid fa-money-bill-wave"></i> <strong>Paiement en espèces à l'accueil</strong><br>Cette inscription se règle sur place. Présentez-vous à l'accueil de l'école : après encaissement, l'administration activera votre accès complet et votre reçu officiel. Vous serez notifié automatiquement.</div>
     <p style="margin-top:16px"><a class="btn btn-ghost" href="dashboard_eleve.php" style="width:100%"><i class="fa-solid fa-arrow-left"></i> Retour à mon espace</a></p>
   <?php elseif ($enAttente): ?>
-    <div class="status-note status-attente" role="status"><i class="fa-solid fa-hourglass-half"></i> <strong>En attente de confirmation</strong> — déclaration <?= e($dernier['reference']) ?> reçue. L'administration vérifie puis confirme : vous recevrez un reçu officiel et votre inscription passera en « Confirmée ».</div>
+    <div class="status-note status-attente" role="status"><i class="fa-solid fa-hourglass-half"></i> <strong>En attente de confirmation</strong> — déclaration <?= e($dernier['reference']) ?> reçue<?= !empty($dernier['reference_client']) ? ' (réf. transaction ' . e($dernier['reference_client']) . ')' : '' ?>. L'administration vérifie puis confirme : vous recevrez un reçu officiel et votre inscription passera en « Confirmée ».</div>
     <p style="margin-top:16px"><a class="btn btn-ghost" href="dashboard_eleve.php" style="width:100%"><i class="fa-solid fa-arrow-left"></i> Retour à mon espace</a></p>
   <?php else: ?>
     <div class="steps" aria-label="Étapes du paiement">
