@@ -38,6 +38,11 @@ function csrf_verifier(): void {
 function csrf_renouveler(): void { $_SESSION['csrf_token'] = bin2hex(random_bytes(32)); }
 
 function session_securiser(): void {
+    if (!headers_sent()) {
+        header('Cache-Control: private, no-store, max-age=0');
+        header('Pragma: no-cache');
+        header('Vary: Cookie');
+    }
     if (isset($_SESSION['_actif']) && time() - (int) $_SESSION['_actif'] > 1800) {
         $uid = $_SESSION['id'] ?? null;
         journaliser('Session expirée par inactivité' . ($uid ? " (utilisateur #$uid)" : ''), 'INFO', 'securite');
@@ -174,6 +179,7 @@ function journaliser(string $msg, string $niveau = 'INFO', string $categorie = '
     $uid = isset($_SESSION['id']) ? (int) $_SESSION['id'] : null;
     $acteur = isset($_SESSION['nom']) ? mb_substr((string) $_SESSION['nom'], 0, 100) : null;
     $role = isset($_SESSION['role']) ? mb_substr((string) $_SESSION['role'], 0, 20) : null;
+    $msg = str_replace(["\r", "\n", "\0"], ' ', $msg); // anti-injection de lignes dans le fichier log
     $message = mb_substr($msg, 0, 2000);
 
     try {
