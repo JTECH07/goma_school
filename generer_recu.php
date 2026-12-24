@@ -9,7 +9,9 @@ $st = $pdo->prepare("SELECT p.*, u.nom AS eleve_nom, u.email, i.domaine_choisi, 
 $st->execute([$idPaiement]); $d = $st->fetch();
 if (!$d || $d['statut'] !== 'confirme' || !($d['numero_recu'] ?? null)) { http_response_code(404); die('Reçu introuvable ou paiement non confirmé.'); }
 if ($_SESSION['role'] === 'eleve' && (int) $d['id_eleve'] !== (int) $_SESSION['id']) { http_response_code(403); die('Accès refusé.'); }
-$mode = 'Mobile Money';
+$mode = ($d['mode_paiement'] ?? '') === 'especes' ? 'Espèces (accueil)' : 'Mobile Money';
+$retour = ($_SESSION['role'] ?? '') === 'admin' ? 'dashboard_admin.php#paiements' : 'dashboard_eleve.php';
+$libelleRetour = ($_SESSION['role'] ?? '') === 'admin' ? 'Retour à l\'administration' : 'Retour à mon espace';
 ?>
 <!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reçu <?= e($d['numero_recu']) ?> — GOMA School</title>
@@ -31,6 +33,6 @@ $mode = 'Mobile Money';
   <p style="color:#666;font-size:13px;margin-top:22px">Document officiel GOMA School Int'l. Pour toute réclamation, présentez ce reçu à l'administration.</p>
   <div class="no-print" style="margin-top:24px;display:flex;gap:10px">
     <button class="btn btn-primary" onclick="window.print()">Imprimer / enregistrer en PDF</button>
-    <a class="btn btn-ghost" style="color:#111;border-color:#ccc" href="dashboard_eleve.php">Retour à mon espace</a>
+    <a class="btn btn-ghost" style="color:#111;border-color:#ccc" href="<?= e($retour) ?>"><?= e($libelleRetour) ?></a>
   </div>
 </main></body></html>
