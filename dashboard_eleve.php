@@ -85,16 +85,18 @@ entete_app('Mon espace', 'eleve');
 <?php if (!$inscriptions): ?>
   <p class="empty">Aucune inscription pour le moment.<br><a class="btn btn-primary" href="inscription.php?nouvelle=1" style="margin-top:14px"><i class="fa-solid fa-plus"></i> Choisir une formation</a></p>
 <?php else: ?><div class="table-wrap"><table><thead><tr><th>Formation</th><th>Site</th><th>Prix</th><th>Statut</th><th>Vos accès</th><th>Actions</th></tr></thead><tbody>
-<?php foreach ($inscriptions as $i): $d = $i['dernier'] ?: null; $sp = $d['statut'] ?? null; ?>
+<?php foreach ($inscriptions as $i): $d = $i['dernier'] ?: null; $sp = $d['statut'] ?? null; $modeInsc = $i['mode_paiement'] ?? 'mobile_money'; $paiementAccueil = $modeInsc === 'especes' && $sp !== 'confirme'; ?>
 <tr><td><strong><?= e($i['formation_titre'] ?: $i['domaine_choisi']) ?></strong><br><small style="color:var(--muted)"><?= e($i['date_inscription']) ?></small></td>
 <td><?= e($i['site'] ?? '—') ?></td><td><?= number_format((int)$i['prix_snapshot'],0,',',' ') ?> FCFA</td>
-<td><span class="badge"><?= e(statut_inscription_libelle($i['statut'], $sp)) ?></span><?php if ($sp === 'en_attente'): ?><br><small style="color:#7A4A00"><i class="fa-solid fa-hourglass-half"></i> En attente de confirmation</small><?php elseif ($sp === 'confirme'): ?><br><small style="color:#146c2e"><i class="fa-solid fa-circle-check"></i> <?= e(statut_paiement_libelle($sp)) ?></small><?php endif; ?></td>
-<td><small><?php if ($i['statut'] === 'confirmee'): ?>Planning, évaluations et reçu officiel <i class="fa-solid fa-check" style="color:#146c2e"></i><?php elseif ($i['statut'] === 'annulee'): ?>Aucun accès<?php else: ?>Tableau de bord et suivi de votre paiement. Planning et reçu après confirmation.<?php endif; ?></small></td>
+<td><span class="badge"><?= e($paiementAccueil ? 'En attente de paiement à l\'accueil' : statut_inscription_libelle($i['statut'], $sp)) ?></span><?php if ($sp === 'en_attente'): ?><br><small style="color:#7A4A00"><i class="fa-solid fa-hourglass-half"></i> En attente de confirmation</small><?php elseif ($sp === 'confirme'): ?><br><small style="color:#146c2e"><i class="fa-solid fa-circle-check"></i> <?= e(statut_paiement_libelle($sp)) ?></small><?php elseif ($paiementAccueil && $i['statut'] !== 'annulee'): ?><br><small style="color:#7A4A00"><i class="fa-solid fa-money-bill-wave"></i> Paiement espèces sur place</small><?php endif; ?></td>
+<td><small><?php if ($i['statut'] === 'confirmee'): ?>Planning, évaluations et reçu officiel <i class="fa-solid fa-check" style="color:#146c2e"></i><?php elseif ($i['statut'] === 'annulee'): ?>Aucun accès<?php elseif ($paiementAccueil): ?>Paiement à régler à l'accueil. Planning et reçu après encaissement par l'administration.<?php else: ?>Tableau de bord et suivi de votre paiement. Planning et reçu après confirmation.<?php endif; ?></small></td>
 <td><div class="row-actions">
 <?php if ($sp === 'confirme' && !empty($d['numero_recu'])): ?>
   <a class="btn btn-ghost btn-sm" href="generer_recu.php?id=<?= (int)$d['id_paiement'] ?>"><i class="fa-solid fa-receipt"></i> Reçu <?= e($d['numero_recu']) ?></a>
-<?php elseif ($i['statut'] !== 'annulee'): ?>
+<?php elseif ($i['statut'] !== 'annulee' && !$paiementAccueil): ?>
   <a class="btn btn-primary btn-sm" href="paiement.php?id=<?= (int)$i['id_inscription'] ?>"><i class="fa-solid fa-credit-card"></i> Payer</a>
+<?php elseif ($i['statut'] !== 'annulee' && $paiementAccueil): ?>
+  <small style="color:var(--muted)"><i class="fa-solid fa-money-bill-wave"></i> À régler à l'accueil</small>
 <?php endif; ?>
 </div></td></tr>
 <?php endforeach; ?></tbody></table></div>
