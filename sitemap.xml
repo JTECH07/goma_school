@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>/index.php</loc><priority>1.0</priority></url>
-  <url><loc>/apropos.php</loc><priority>0.8</priority></url>
-  <url><loc>/cours.php</loc><priority>0.9</priority></url>
-  <url><loc>/programmes.php</loc><priority>0.8</priority></url>
-  <url><loc>/galerie.php</loc><priority>0.7</priority></url>
-  <url><loc>/contact.php</loc><priority>0.8</priority></url>
-  <url><loc>/inscription.php</loc><priority>0.9</priority></url>
+  <url><loc>https://gomaschool.bj/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://gomaschool.bj/apropos.php</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://gomaschool.bj/cours.php</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://gomaschool.bj/programmes.php</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://gomaschool.bj/galerie.php</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://gomaschool.bj/contact.php</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://gomaschool.bj/inscription.php</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://gomaschool.bj/mentions_legales.php</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gomaschool.bj/politique_confidentialite.php</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://gomaschool.bj/conditions_inscription.php</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
 </urlset>

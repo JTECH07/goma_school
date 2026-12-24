@@ -1,7 +1,20 @@
 User-agent: *
+Allow: /
 Disallow: /dashboard_*.php
 Disallow: /paiement.php
 Disallow: /generer_recu.php
 Disallow: /webhook_paiement.php
+Disallow: /export_historique.php
 Disallow: /install.php
-Sitemap: /sitemap.xml
+Disallow: /mon_compte.php
+Disallow: /notifications.php
+Disallow: /lire_notifications.php
+Disallow: /reset_mot_de_passe.php
+Disallow: /mot_de_passe_oublie.php
+Disallow: /login.php
+Disallow: /deconnexion.php
+Disallow: /data/
+Disallow: /logs/
+Disallow: /tests/
+
+Sitemap: https://gomaschool.bj/sitemap.xml

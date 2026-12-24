@@ -4,6 +4,12 @@ require_once __DIR__ . '/media.php';
 function entete(string $titre, string $description = '', string $actif = ''): void {
     $desc = $description ?: 'GOMA School Int\'l — école de musique au Bénin : piano, guitare, chant, percussions, saxophone et théorie musicale à Misséreté, Donoukin et Tokpota. Cours, tarifs et inscription en ligne.';
     $connecte = !empty($_SESSION['id']);
+    $baseUrl = rtrim(app_url(), '/');
+    $pageScript = basename((string) ($_SERVER['SCRIPT_NAME'] ?? 'index.php'));
+    $canonique = $baseUrl . '/' . $pageScript;
+    if ($pageScript === 'formation.php' && !empty($_GET['slug'])) $canonique .= '?slug=' . rawurlencode((string) $_GET['slug']);
+    elseif ($pageScript === 'index.php') $canonique = $baseUrl . '/';
+    $imagePartage = $baseUrl . '/assets/images/hero-student.svg'; // Remplacer par une image 1200×630 JPG/PNG en production.
     $liens = [
         'accueil' => ['index.php', 'Accueil'],
         'apropos' => ['apropos.php', 'À propos'],
@@ -20,17 +26,26 @@ function entete(string $titre, string $description = '', string $actif = ''): vo
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($titre) ?> — GOMA School Int'l</title>
 <meta name="description" content="<?= e($desc) ?>">
+<link rel="canonical" href="<?= e($canonique) ?>">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#7A1E1E">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="GOMA School Int'l">
+<meta property="og:url" content="<?= e($canonique) ?>">
 <meta property="og:title" content="<?= e($titre) ?> — GOMA School Int'l">
 <meta property="og:description" content="<?= e($desc) ?>">
 <meta property="og:locale" content="fr_FR">
+<meta property="og:image" content="<?= e($imagePartage) ?>">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="<?= e($titre) ?> — GOMA School Int'l">
+<meta name="twitter:description" content="<?= e($desc) ?>">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%237A1E1E'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='white'>G</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://cdnjs.cloudflare.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@400;500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="assets/css/app.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"MusicSchool","name":"GOMA School Int'l","description":"École de musique au Bénin","address":{"@type":"PostalAddress","addressLocality":"Misséreté, Donoukin, Tokpota","addressCountry":"BJ"},"email":"<?= e(env('MAIL_FROM')) ?>"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"MusicSchool","name":"GOMA School Int'l","description":"École de musique au Bénin","address":{"@type":"PostalAddress","addressLocality":"Misséreté, Donoukin, Tokpota","addressCountry":"BJ"},"email":"<?= e(env('MAIL_FROM')) ?>","url":"<?= e($baseUrl) ?>/"}</script>
 </head>
 <body>
 <header class="nav">
