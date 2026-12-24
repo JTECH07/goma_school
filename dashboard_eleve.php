@@ -11,7 +11,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('ok', 'Notifications marquées comme lues.');
     } elseif ($action === 'modifier_profil') {
         $nom = trim($_POST['nom'] ?? ''); $tel = trim($_POST['telephone'] ?? '');
-        $dob = $_POST['date_naissance'] ?: null; $niv = trim($_POST['niveau'] ?? '');
+        $dob = trim((string) ($_POST['date_naissance'] ?? '')); $dob = $dob !== '' ? $dob : null;
+        $niv = trim($_POST['niveau'] ?? '');
+        if (!in_array($niv, ['Débutant','Intermédiaire','Avancé'], true)) $niv = 'Débutant';
         $tutNom = trim($_POST['tuteur_nom'] ?? ''); $tutTel = trim($_POST['tuteur_telephone'] ?? '');
         if ($nom === '') flash('err', 'Le nom est requis.');
         elseif ($tel !== '' && !valider_telephone($tel)) flash('err', 'Téléphone invalide.');
@@ -24,6 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             journaliser("Profil élève modifié (#$id)", 'INFO', 'eleve');
             flash('ok', 'Profil mis à jour.');
         }
+    } else {
+        flash('err', 'Action non reconnue.');
     }
     header('Location: dashboard_eleve.php'); exit;
 }
