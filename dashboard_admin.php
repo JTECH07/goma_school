@@ -25,6 +25,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 journaliser("Admin: paiement confirmé #$idP reçu=$numero");
                 flash('ok', "Paiement confirmé, reçu $numero émis.");
             }
+        } elseif ($action === 'encaisser_especes') {
+            try {
+                $recu = encaisser_especes($pdo, (int) ($_POST['id_inscription'] ?? 0), 'admin guichet');
+                flash('ok', "Paiement espèces encaissé, reçu {$recu['numero_recu']} émis — inscription confirmée et accès complet activé.");
+            } catch (RuntimeException $ex) {
+                flash('err', $ex->getMessage());
+            }
+        } elseif ($action === 'creer_eleve_especes') {
+            $nom = trim($_POST['nom'] ?? '');
+            $email = trim(strtolower($_POST['email'] ?? ''));
+            $tel = trim($_POST['telephone'] ?? '');
+            $dob = trim($_POST['date_naissance'] ?? '');
+            $mdp = $_POST['mot_de_passe'] ?? '';
+            $niveau = trim($_POST['niveau'] ?? 'Débutant') ?: 'Débutant';
+            $tutNom = trim($_POST['tuteur_nom'] ?? '');
+            $tutTel = trim($_POST['tuteur_telephone'] ?? '');
+            $fid = (int) ($_POST['formation_id'] ?? 0);
+            $site = trim($_POST['site'] ?? '');
+            $st = $pdo->prepare("SELECT * FROM formations WHERE id=? AND actif=1"); $st->execute([$fid]); $formation = $st->fetch();
+            if ($nom === '' || !valider_email($email) || !mdp_valide($mdp) || !$formation || !in_array($site, ['Misséreté','Donoukin','Tokpota'], true))
+                flash('err', 'Vérifiez les champs : nom, e-mail valide, mot de passe (10+ car., lettres et chiffres), formation et site.');
+            elseif ($tel !== '' && !valider_telephone($tel)) flash('err', 'Téléphone invalide.');
+            elseif ($dob !== '' && (strtotime($dob) === false || strtotime($dob) > time())) flash('err', 'Date de naissance invalide.');
+            elseif ($tutTel !== '' && !valider_telephone($tutTel)) flash('err', 'Téléphone du tuteur invalide.');
+            else {
+                $st = $pdo->prepare("SELECT id FROM utilisateurs WHERE email=?"); $st->execute([$email]);
+                if ($st->fetch()) flash('err', 'Cet e-mail est déjà utilisé.');
+                else {
+                    $pdo->beginTransaction();
+                    try {
+                        $pdo->prepare("INSERT INTO utilisateurs (nom,email,telephone,date_naissance,mot_de_passe,role) VALUES (?,?,?,?,?, 'eleve')")
+                            ->execute([$nom, $email, $tel ?: null, $dob ?: null, password_hash($mdp, PASSWORD_DEFAULT)]);
+                        $uid = (int) $pdo->lastInsertId();
+                        $pdo->prepare("INSERT INTO eleves (id,tuteur_nom,tuteur_telephone,domaine_apprentissage,niveau_actuel) VALUES (?,?,?,?,?)")
+                            ->execute([$uid, $tutNom ?: null, $tutTel ?: null, $formation['discipline'], $niveau]);
+                        $idInsc = creer_inscription_eleve($pdo, $uid, $formation, $site, 'especes');
+                        $recu = encaisser_especes($pdo, $idInsc, 'création élève accueil');
+                        $pdo->commit();
+                        notifier_profs_formation($pdo, $fid, 'Nouvel élève inscrit à votre formation : ' . $nom, 'dashboard_prof.php');
+                        flash('ok', "Élève créé, paiement espèces encaissé, reçu {$recu['numero_recu']} émis — accès complet activé. Identifiant : $email — transmettez-lui le mot de passe provisoire saisi.");
+                    } catch (Throwable $ex) {
+                        if ($pdo->inTransaction()) $pdo->rollBack();
+                        throw $ex;
+                    }
+                }
+            }
         } elseif ($action === 'creer_prof') {
             $nom = trim($_POST['nom'] ?? ''); $email = trim(strtolower($_POST['email'] ?? ''));
             $mdp = $_POST['mot_de_passe'] ?? ''; $spec = trim($_POST['specialite'] ?? '');
@@ -100,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($pdo->inTransaction()) $pdo->rollBack();
         error_log($ex->getMessage()); flash('err', 'Erreur (la formation existe peut-être déjà).');
     }
-    header('Location: dashboard_admin.php#' . match($action){'confirmer_paiement','refuser_paiement'=>'paiements','creer_prof','modifier_prof','supprimer_prof'=>'professeurs','maj_formation','nouvelle_formation','supprimer_formation'=>'formations','message_traite','supprimer_message'=>'messages',default=>'eleves'});
+    header('Location: dashboard_admin.php#' . match($action){'confirmer_paiement','refuser_paiement','encaisser_especes','creer_eleve_especes'=>'paiements','creer_prof','modifier_prof','supprimer_prof'=>'professeurs','maj_formation','nouvelle_formation','supprimer_formation'=>'formations','message_traite','supprimer_message'=>'messages',default=>'eleves'});
     exit;
 }
 
@@ -116,6 +162,13 @@ $formations = $pdo->query("SELECT * FROM formations ORDER BY discipline,titre")-
 $profs = $pdo->query("SELECT u.*, p.specialite FROM utilisateurs u LEFT JOIN professeurs p ON p.id=u.id WHERE u.role='professeur' ORDER BY u.nom")->fetchAll();
 $messages = $pdo->query("SELECT * FROM messages_contact ORDER BY created_at DESC LIMIT 30")->fetchAll();
 $eleves = $pdo->query("SELECT u.id,u.nom,u.email,u.telephone,u.actif,e.niveau_actuel,e.tuteur_nom,e.tuteur_telephone FROM utilisateurs u JOIN eleves e ON e.id=u.id ORDER BY u.nom LIMIT 100")->fetchAll();
+$aEncaisser = $pdo->query("SELECT i.*, u.nom AS eleve, u.email, f.titre AS formation,
+  (SELECT p.statut FROM paiements p WHERE p.id_inscription=i.id_inscription ORDER BY p.created_at DESC, p.id_paiement DESC LIMIT 1) AS dernier_statut,
+  (SELECT p.reference FROM paiements p WHERE p.id_inscription=i.id_inscription ORDER BY p.created_at DESC, p.id_paiement DESC LIMIT 1) AS derniere_ref
+  FROM inscriptions i JOIN utilisateurs u ON u.id=i.id_eleve LEFT JOIN formations f ON f.id=i.formation_id
+  WHERE i.statut='en_attente_paiement'
+    AND NOT EXISTS (SELECT 1 FROM paiements p2 WHERE p2.id_inscription=i.id_inscription AND p2.statut='confirme')
+  ORDER BY i.created_at DESC LIMIT 100")->fetchAll();
 
 entete_app('Administration', 'admin');
 ?>
@@ -124,14 +177,48 @@ entete_app('Administration', 'admin');
 <section id="p-accueil" class="tab-panel on panel"><h2>Activité récente</h2><p style="color:var(--muted)">Utilisez les onglets : paiements à vérifier en priorité, catalogue des formations, création des comptes professeurs, messages du site.</p>
 <?php if ($enAttente): ?><p style="margin-top:14px"><span class="badge"><?= count($enAttente) ?> paiement(s) en attente</span> <a class="link" href="#paiements" onclick="document.querySelector('[data-tab=paiements]').click()">Aller vérifier →</a></p><?php endif; ?></section>
 
-<section id="p-paiements" class="tab-panel panel"><h2>Paiements déclarés à vérifier</h2>
+<section id="p-paiements" class="tab-panel panel"><h2>Paiements déclarés à vérifier (Mobile Money)</h2>
 <?php if (!$enAttente): ?><p class="empty">Aucun paiement en attente.</p>
 <?php else: ?><div class="table-wrap"><table><thead><tr><th>Élève / formation</th><th>Montant</th><th>Mode / référence</th><th>Déclaré le</th><th>Décision</th></tr></thead><tbody>
 <?php foreach ($enAttente as $p): ?><tr><td><strong><?= e($p['eleve']) ?></strong><br><small><?= e($p['formation'] ?? '') ?></small></td>
 <td><?= number_format((float)$p['montant'],0,',',' ') ?> FCFA</td><td><i class="fa-solid fa-mobile-screen-button"></i> Mobile Money · <?= e($p['reference'] ?? '—') ?><br><small><?= e($p['telephone_mm'] ?? '') ?></small></td><td><?= e(date('d/m/Y H:i', strtotime($p['created_at']))) ?></td>
 <td><form method="POST" class="inline-form"><?= csrf_field() ?><input type="hidden" name="action" value="confirmer_paiement"><input type="hidden" name="id_paiement" value="<?= (int)$p['id_paiement'] ?>"><button class="btn btn-primary btn-sm">Confirmer + reçu</button></form>
 <form method="POST" class="inline-form" onsubmit="return confirm('Refuser ce paiement ?')"><?= csrf_field() ?><input type="hidden" name="action" value="refuser_paiement"><input type="hidden" name="id_paiement" value="<?= (int)$p['id_paiement'] ?>"><button class="btn btn-danger btn-sm">Refuser</button></form></td></tr><?php endforeach; ?>
-</tbody></table></div><?php endif; ?></section>
+</tbody></table></div><?php endif; ?>
+
+<h3 style="margin:30px 0 10px"><i class="fa-solid fa-money-bill-wave" style="color:var(--orange)"></i> Paiements en espèces à l'accueil</h3>
+<p style="color:var(--muted);font-size:14px">Encaissez sur place : le paiement est confirmé immédiatement, le reçu officiel est émis et l'élève reçoit son accès complet. Aucun paiement en espèces n'est déclaré par l'élève lui-même.</p>
+<?php if (!$aEncaisser): ?><p class="empty">Aucune inscription en attente de paiement.</p>
+<?php else: ?><div class="table-wrap"><table style="margin-top:14px"><thead><tr><th>Élève</th><th>Formation / site</th><th>Montant</th><th>Paiement prévu</th><th>Encaissement</th></tr></thead><tbody>
+<?php foreach ($aEncaisser as $i): $modeAccueil = ($i['mode_paiement'] ?? 'mobile_money') === 'especes'; ?>
+<tr><td><strong><?= e($i['eleve']) ?></strong><br><small style="color:var(--muted)"><?= e($i['email']) ?></small></td>
+<td><?= e($i['formation'] ?? $i['domaine_choisi']) ?><br><small style="color:var(--muted)"><?= e($i['site'] ?? '') ?></small></td>
+<td><?= number_format((int)$i['prix_snapshot'],0,',',' ') ?> FCFA</td>
+<td><span class="badge"><?= $modeAccueil ? '<i class="fa-solid fa-money-bill-wave"></i> Espèces à l\'accueil' : '<i class="fa-solid fa-mobile-screen-button"></i> Mobile Money en ligne' ?></span><?php if (($i['dernier_statut'] ?? '') === 'en_attente'): ?><br><small style="color:#7A4A00">Déclaration <?= e($i['derniere_ref'] ?? '') ?> en attente</small><?php endif; ?></td>
+<td><form method="POST" class="inline-form" onsubmit="return confirm('Encaisser ce paiement en espèces ? Un reçu sera émis immédiatement et l\'accès élève activé.')"><?= csrf_field() ?><input type="hidden" name="action" value="encaisser_especes"><input type="hidden" name="id_inscription" value="<?= (int)$i['id_inscription'] ?>"><button class="btn btn-primary btn-sm"><i class="fa-solid fa-money-bill-wave"></i> Encaisser espèces + reçu</button></form></td></tr>
+<?php endforeach; ?></tbody></table></div><?php endif; ?>
+
+<h3 style="margin:30px 0 10px">Créer un élève à l'accueil et encaisser en espèces</h3>
+<p style="color:var(--muted);font-size:14px">Pour un élève sans compte : créez son compte, son inscription et encaissez le règlement en une seule fois. Le reçu officiel est émis et l'accès complet est activé immédiatement.</p>
+<form method="POST" style="margin-top:14px"><?= csrf_field() ?><input type="hidden" name="action" value="creer_eleve_especes">
+<div class="grid2">
+  <div class="f"><label>Nom complet <span class="req">*</span></label><input name="nom" required></div>
+  <div class="f"><label>E-mail <span class="req">*</span></label><input type="email" name="email" required></div>
+  <div class="f"><label>Téléphone</label><input name="telephone"></div>
+  <div class="f"><label>Date de naissance</label><input type="date" name="date_naissance"></div>
+  <div class="f"><label>Formation <span class="req">*</span></label>
+    <select name="formation_id" required><option value="">Choisir…</option>
+    <?php foreach ($formations as $f): if ((int)$f['actif'] === 0) continue; ?><option value="<?= (int)$f['id'] ?>"><?= e($f['titre']) ?> — <?= number_format((int)$f['prix'],0,',',' ') ?> FCFA</option><?php endforeach; ?>
+    </select></div>
+  <div class="f"><label>Site <span class="req">*</span></label><select name="site" required><option value="">Choisir…</option><option>Misséreté</option><option>Donoukin</option><option>Tokpota</option></select></div>
+  <div class="f"><label>Niveau</label><select name="niveau"><option>Débutant</option><option>Intermédiaire</option><option>Avancé</option></select></div>
+  <div class="f"><label>Mot de passe provisoire <span class="req">*</span></label><input name="mot_de_passe" required><p class="hint">10+ car., lettres et chiffres — à transmettre à l'élève.</p></div>
+  <div class="f"><label>Tuteur (nom)</label><input name="tuteur_nom"></div>
+  <div class="f"><label>Tuteur (téléphone)</label><input name="tuteur_telephone"></div>
+</div>
+<button class="btn btn-primary" type="submit"><i class="fa-solid fa-money-bill-wave"></i> Créer l'élève et encaisser en espèces</button>
+</form>
+</section>
 
 <section id="p-formations" class="tab-panel panel"><h2>Formations, prix &amp; durées (catalogue public)</h2>
 <p style="color:var(--muted)">Tout ce que vous modifiez ici (prix, durée en semaines, niveau, titre, description, visibilité) s'affiche immédiatement sur les pages <strong>Cours</strong> et <strong>détail de formation</strong> du site. Les nouvelles inscriptions utilisent le nouveau prix.</p>
