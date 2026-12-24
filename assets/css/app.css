@@ -200,7 +200,17 @@ details.edit-box summary{cursor:pointer}
 .mm-number-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
 .mm-number{font-size:26px;font-weight:900;color:var(--rouge);letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .mm-card p{margin-top:9px;font-size:13px;color:var(--muted);line-height:1.5}
+.mm-card.compact{padding:14px 16px;margin:12px 0 14px}
+.mm-card.compact .mm-number{font-size:22px}
 @media(max-width:640px){.mm-number{font-size:22px}}
+/* Parcours en deux étapes */
+.steps{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 16px}
+.step-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:999px;border:1.5px solid var(--line);color:var(--muted);font-size:12px;font-weight:800;background:#fff}
+.step-pill b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--cream);color:var(--rouge2);font-size:12px}
+.step-pill.on{border-color:var(--orange);color:var(--rouge2);background:var(--orange-soft)}
+.step-pill.on b{background:var(--orange);color:#fff}
+.step-pill.done{border-color:#A9DDBB;color:#146c2e;background:#EAF7EE}
+.step-pill.done b{background:#3d9970;color:#fff}
 .detail-hero{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:center}
 .detail-hero img{border-radius:18px;box-shadow:var(--shadow);aspect-ratio:4/3;object-fit:cover;width:100%}
 .price-box{background:var(--rouge);color:#fff;border-radius:16px;padding:24px;margin-top:22px}
