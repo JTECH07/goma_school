@@ -268,6 +268,8 @@ def main() -> int:
     check("confirm(" not in body.replace("confirmation", "").replace("confirmé", "").replace("confirmer", "").replace("confirm-", ""),
           "aucun confirm() natif dans l'admin")
     check('data-tab="historique"' in body and "Historique des actions" in body, "onglet Historique présent")
+    check('name="onglet" value="paiements"' in body and 'name="onglet" value="historique"' in body,
+          "formulaires de filtre admin conservent l'onglet actif")
     check("Paiements en espèces à l'accueil" in html.unescape(body) and "Historique des paiements" in html.unescape(body),
           "blocs espèces et historique paiements/reçus présents")
 
@@ -556,6 +558,14 @@ def main() -> int:
           "contact : 6e message bloqué (rate-limit)")
     check(scalar("SELECT COUNT(*) FROM journal_activite WHERE categorie='contact' AND message LIKE '%Message contact reçu%'") >= 5,
           "contact : messages reçus journalisés")
+
+    # Redirection des notifications : seules les pages internes .php sont acceptées
+    st, page, _, _ = admin.get("/notifications.php")
+    st, body, headers, url = admin.post("/lire_notifications.php", {
+        "csrf_token": csrf(page), "mode": "tout", "retour": "/evil.php\r\nX-Test: 1",
+    })
+    check("dashboard_admin.php" in url and "evil.php" not in url,
+          "lire_notifications : redirection invalide refusée")
 
     # ---------- Bilan ----------
     print()
