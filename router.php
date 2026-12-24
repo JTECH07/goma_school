@@ -3,7 +3,7 @@
 // En production, Apache (.htaccess) ou Nginx (voir README) bloquent ces chemins.
 $path = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH));
 $bloque = preg_match('#(^|/)\.(?!well-known)#i', $path)
-    || preg_match('#^/(data|logs|vendor|tests)(/|$)#i', $path)
+    || preg_match('#^/(data|logs|backups|vendor|tests|scripts)(/|$)#i', $path)
     || preg_match('#\.(env|sql|log|md|sqlite|sqlite3|db|bak|old|ini|sh)$#i', $path);
 if ($bloque) {
     http_response_code(404);

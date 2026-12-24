@@ -22,5 +22,5 @@ Options -Indexes
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteRule (^|/)\.(?!well-known) - [F,L]
-  RewriteRule ^(data|logs|vendor|tests)(/|$) - [F,L]
+  RewriteRule ^(data|logs|backups|vendor|tests|scripts)(/|$) - [F,L]
 </IfModule>
