@@ -11,9 +11,11 @@ ALTER TABLE emplois_du_temps ADD COLUMN duree_minutes INT DEFAULT 60, ADD COLUMN
   ADD FOREIGN KEY (formation_id) REFERENCES formations(id) ON DELETE SET NULL;
 ALTER TABLE inscriptions ADD COLUMN formation_id INT NULL, ADD COLUMN site VARCHAR(50) DEFAULT NULL,
   ADD COLUMN prix_snapshot INT NOT NULL DEFAULT 0,
+  ADD COLUMN mode_paiement ENUM('mobile_money','especes') DEFAULT 'mobile_money',
   MODIFY statut ENUM('en_attente_paiement','confirmee','annulee') DEFAULT 'en_attente_paiement',
   ADD FOREIGN KEY (formation_id) REFERENCES formations(id) ON DELETE SET NULL;
 ALTER TABLE paiements ADD COLUMN reference VARCHAR(40) UNIQUE,
+  MODIFY mode_paiement ENUM('mobile_money','especes') DEFAULT 'mobile_money',
   MODIFY statut ENUM('initie','en_attente','confirme','echoue','refuse') DEFAULT 'en_attente';
 ALTER TABLE notes ADD COLUMN competence VARCHAR(80) DEFAULT NULL;
 ALTER TABLE reset_mdp ADD COLUMN token_hash VARCHAR(64) DEFAULT NULL, ADD UNIQUE KEY uq_token_hash (token_hash);
