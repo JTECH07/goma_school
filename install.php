@@ -13,7 +13,7 @@ $ddl = [
 "CREATE TABLE IF NOT EXISTS formations (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, titre TEXT NOT NULL, discipline TEXT NOT NULL, description TEXT, niveau TEXT DEFAULT 'Débutant', prix INTEGER NOT NULL, duree_semaines INTEGER DEFAULT 12, actif INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP)",
 "CREATE TABLE IF NOT EXISTS cours (id_cours INTEGER PRIMARY KEY AUTOINCREMENT, intitule TEXT NOT NULL, description TEXT, id_professeur INTEGER NOT NULL, formation_id INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(id_professeur) REFERENCES professeurs(id) ON DELETE CASCADE, FOREIGN KEY(formation_id) REFERENCES formations(id) ON DELETE SET NULL)",
 "CREATE TABLE IF NOT EXISTS emplois_du_temps (id_planning INTEGER PRIMARY KEY AUTOINCREMENT, site_de_formation TEXT NOT NULL, date_heure TEXT NOT NULL, duree_minutes INTEGER DEFAULT 60, id_professeur INTEGER NOT NULL, id_cours INTEGER, formation_id INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(id_professeur) REFERENCES professeurs(id) ON DELETE CASCADE, FOREIGN KEY(id_cours) REFERENCES cours(id_cours) ON DELETE SET NULL, FOREIGN KEY(formation_id) REFERENCES formations(id) ON DELETE SET NULL)",
-"CREATE TABLE IF NOT EXISTS inscriptions (id_inscription INTEGER PRIMARY KEY AUTOINCREMENT, date_inscription TEXT NOT NULL, domaine_choisi TEXT NOT NULL, formation_id INTEGER, site TEXT, prix_snapshot INTEGER NOT NULL DEFAULT 0, statut TEXT DEFAULT 'en_attente_paiement', id_eleve INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(id_eleve) REFERENCES eleves(id) ON DELETE CASCADE, FOREIGN KEY(formation_id) REFERENCES formations(id) ON DELETE SET NULL)",
+"CREATE TABLE IF NOT EXISTS inscriptions (id_inscription INTEGER PRIMARY KEY AUTOINCREMENT, date_inscription TEXT NOT NULL, domaine_choisi TEXT NOT NULL, formation_id INTEGER, site TEXT, prix_snapshot INTEGER NOT NULL DEFAULT 0, statut TEXT DEFAULT 'en_attente_paiement', mode_paiement TEXT DEFAULT 'mobile_money', id_eleve INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(id_eleve) REFERENCES eleves(id) ON DELETE CASCADE, FOREIGN KEY(formation_id) REFERENCES formations(id) ON DELETE SET NULL)",
 "CREATE TABLE IF NOT EXISTS paiements (id_paiement INTEGER PRIMARY KEY AUTOINCREMENT, montant REAL NOT NULL, date_paiement TEXT NOT NULL, mode_paiement TEXT DEFAULT 'mobile_money', telephone_mm TEXT, reference TEXT UNIQUE, statut TEXT DEFAULT 'en_attente', id_eleve INTEGER NOT NULL, id_inscription INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(id_eleve) REFERENCES eleves(id) ON DELETE CASCADE, FOREIGN KEY(id_inscription) REFERENCES inscriptions(id_inscription) ON DELETE CASCADE)",
 "CREATE TABLE IF NOT EXISTS recus (id_recu INTEGER PRIMARY KEY AUTOINCREMENT, numero_recu TEXT NOT NULL UNIQUE, fichier_pdf TEXT, date_generation TEXT DEFAULT CURRENT_TIMESTAMP, id_paiement INTEGER NOT NULL UNIQUE, FOREIGN KEY(id_paiement) REFERENCES paiements(id_paiement) ON DELETE CASCADE)",
 "CREATE TABLE IF NOT EXISTS notes (id_note INTEGER PRIMARY KEY AUTOINCREMENT, valeur REAL NOT NULL, commentaire TEXT, competence TEXT, id_eleve INTEGER NOT NULL, id_professeur INTEGER NOT NULL, id_inscription INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(id_eleve) REFERENCES eleves(id) ON DELETE CASCADE, FOREIGN KEY(id_professeur) REFERENCES professeurs(id) ON DELETE CASCADE, FOREIGN KEY(id_inscription) REFERENCES inscriptions(id_inscription) ON DELETE CASCADE)",
@@ -28,10 +28,17 @@ $ddl = [
 // DDL SQLite uniquement pour le dev local. En MySQL : importer goma_school.sql AVANT php install.php.
 if (env('DB_DRIVER','mysql') === 'sqlite') {
     foreach ($ddl as $sql) $pdo->exec($sql);
+    // Migration douce des bases SQLite existantes (ajout du mode de paiement de l'inscription).
+    $colsInscriptions = array_column($pdo->query("PRAGMA table_info(inscriptions)")->fetchAll(), 'name');
+    if (!in_array('mode_paiement', $colsInscriptions, true)) {
+        $pdo->exec("ALTER TABLE inscriptions ADD COLUMN mode_paiement TEXT DEFAULT 'mobile_money'");
+    }
 } else {
     echo "MySQL détecté : schéma supposé déjà importé (goma_school.sql). Vérification des tables…\n";
     $pdo->query("SELECT COUNT(*) FROM formations");
     $pdo->exec("CREATE TABLE IF NOT EXISTS notifications_utilisateur (id INT AUTO_INCREMENT PRIMARY KEY, id_utilisateur INT NOT NULL, message TEXT NOT NULL, lien VARCHAR(255) NULL, lu TINYINT(1) DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (id_utilisateur) REFERENCES utilisateurs(id) ON DELETE CASCADE) ENGINE=InnoDB");
+    try { $pdo->exec("ALTER TABLE inscriptions ADD COLUMN mode_paiement ENUM('mobile_money','especes') DEFAULT 'mobile_money'"); } catch (Throwable) {}
+    try { $pdo->exec("ALTER TABLE paiements MODIFY mode_paiement ENUM('mobile_money','especes') DEFAULT 'mobile_money'"); } catch (Throwable) {}
 }
 
 $formations = [
