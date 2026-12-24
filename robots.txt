@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /dashboard_*.php
+Disallow: /paiement.php
+Disallow: /generer_recu.php
+Disallow: /webhook_paiement.php
+Disallow: /install.php
+Sitemap: /sitemap.xml
