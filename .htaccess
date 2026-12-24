@@ -1,13 +1,26 @@
 Options -Indexes
-php_flag display_errors Off
-php_flag log_errors On
 
-<IfModule mod_rewrite.c>
-RewriteEngine On
-RewriteRule ^\.env$ - [F,L]
-RewriteRule (^|/)(logs|data|vendor)/ - [F,L]
+# Compatible PHP-FPM et mod_php : ne jamais utiliser php_flag hors mod_php (erreur 500).
+<IfModule mod_php.c>
+  php_flag display_errors Off
+  php_flag log_errors On
+</IfModule>
+<IfModule mod_php7.c>
+  php_flag display_errors Off
+  php_flag log_errors On
 </IfModule>
 
-<FilesMatch "\.(env|sql|log|md)$">
+# Bloquer les fichiers cachés (.env, .git, etc.) sauf .well-known
+<FilesMatch "^\.">
   Require all denied
 </FilesMatch>
+# Bloquer les sources, sauvegardes, bases SQLite, logs et docs
+<FilesMatch "\.(env|sql|log|md|sqlite|sqlite3|db|bak|olds|ini|sh)$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule (^|/)\.(?!well-known) - [F,L]
+  RewriteRule ^(data|logs|vendor|tests)(/|$) - [F,L]
+</IfModule>
