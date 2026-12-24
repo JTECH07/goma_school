@@ -12,5 +12,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $retour = $_POST['retour'] ?? '';
-if (!str_starts_with($retour, '/') || str_starts_with($retour, '//') || !preg_match('#^/[a-z0-9_\-]+\.php#i', $retour)) $retour = dashboard_pour_role($_SESSION['role'] ?? 'eleve');
+if (!preg_match('#^/[a-z0-9_\-]+\.php$#i', $retour)) $retour = dashboard_pour_role($_SESSION['role'] ?? 'eleve');
 header('Location: ' . $retour); exit;
