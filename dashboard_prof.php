@@ -24,35 +24,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ->execute([$valeur, $commentaire, $competence ?: null, $idEleve, $idProf, $idInsc]);
                 $idNote = (int) $pdo->lastInsertId();
                 notifier($pdo, $idEleve, "Nouvelle évaluation : {$valeur}/20" . ($competence ? " ($competence)" : '') . ($commentaire ? " — $commentaire" : ''), $idNote);
+                journaliser("Évaluation #$idNote : {$valeur}/20 pour l'élève #$idEleve (inscription #$idInsc, prof #$idProf)", 'INFO', 'professeur');
                 flash('ok', "Note $valeur/20 enregistrée, l'élève a été notifié.");
             }
         } elseif ($action === 'ajouter_cours') {
             $intitule = trim($_POST['intitule'] ?? ''); $description = trim($_POST['description'] ?? '');
             $fid = (int) ($_POST['formation_id'] ?? 0) ?: null;
+            $formationValide = $fid === null;
+            if ($fid !== null) foreach ($formations as $f) if ((int) $f['id'] === $fid) $formationValide = true;
             if ($intitule === '') flash('err', 'Intitulé requis.');
+            elseif (!$formationValide) flash('err', 'Formation introuvable ou inactive.');
             else {
                 $pdo->prepare("INSERT INTO cours (intitule,description,id_professeur,formation_id) VALUES (?,?,?,?)")
                     ->execute([$intitule, $description, $idProf, $fid]);
+                $newCid = (int) $pdo->lastInsertId();
+                journaliser("Cours #$newCid créé par le prof #$idProf : $intitule" . ($fid ? " (formation #$fid)" : ''), 'INFO', 'professeur');
                 flash('ok', "Cours « $intitule » ajouté.");
             }
         } elseif ($action === 'ajouter_planning') {
             $site = trim($_POST['site'] ?? ''); $dh = trim($_POST['date_heure'] ?? '');
             $cid = (int) ($_POST['id_cours'] ?? 0) ?: null; $fid = (int) ($_POST['formation_id'] ?? 0) ?: null;
             $duree = max(15, min(240, (int) ($_POST['duree_minutes'] ?? 60)));
-            if (!in_array($site, ['Misséreté','Donoukin','Tokpota'], true) || !strtotime($dh)) flash('err', 'Site ou date invalide.');
-            else {
+            $erreurPlanning = '';
+            if (!in_array($site, ['Misséreté','Donoukin','Tokpota'], true) || !strtotime($dh)) $erreurPlanning = 'Site ou date invalide.';
+            elseif ($cid) {
                 // Si un cours est choisi, on impose son id_professeur (anti-usurpation) et sa formation.
-                if ($cid) {
-                    $c = $pdo->prepare("SELECT * FROM cours WHERE id_cours=? AND id_professeur=?"); $c->execute([$cid, $idProf]);
-                    $cours = $c->fetch();
-                    if (!$cours) { flash('err', 'Cours introuvable dans vos cours.'); $cid = null; }
-                    else $fid = (int) ($cours['formation_id'] ?? $fid) ?: null;
-                }
+                $c = $pdo->prepare("SELECT * FROM cours WHERE id_cours=? AND id_professeur=?"); $c->execute([$cid, $idProf]);
+                $cours = $c->fetch();
+                if (!$cours) $erreurPlanning = 'Cours introuvable dans vos cours : séance refusée.';
+                else { $fid = !empty($cours['formation_id']) ? (int) $cours['formation_id'] : null; }
+            } elseif ($fid) {
+                // Séance libre : la formation doit être rattachée à au moins un cours de ce professeur.
+                $chk = $pdo->prepare("SELECT COUNT(*) FROM cours WHERE id_professeur=? AND formation_id=?"); $chk->execute([$idProf, $fid]);
+                if ((int) $chk->fetchColumn() === 0) $erreurPlanning = 'Formation non rattachée à vos cours : séance refusée.';
+            }
+            if ($erreurPlanning !== '') flash('err', $erreurPlanning);
+            else {
                 $conflit = seance_en_conflit($pdo, $idProf, $fid, $site, strtotime($dh), $duree);
                 if ($conflit) flash('err', 'Conflit de planning : ' . $conflit);
                 else {
                     $pdo->prepare("INSERT INTO emplois_du_temps (site_de_formation,date_heure,duree_minutes,id_professeur,id_cours,formation_id) VALUES (?,?,?,?,?,?)")
                         ->execute([$site, date('Y-m-d H:i:s', strtotime($dh)), $duree, $idProf, $cid, $fid]);
+                    $newSid = (int) $pdo->lastInsertId();
+                    journaliser("Séance #$newSid planifiée par le prof #$idProf : $site " . date('d/m/Y H:i', strtotime($dh)) . " (durée {$duree} min" . ($fid ? ", formation #$fid" : '') . ')', 'INFO', 'professeur');
                     // Notifier les élèves confirmés de la formation.
                     if ($fid) {
                         $s = $pdo->prepare("SELECT DISTINCT id_eleve FROM inscriptions WHERE formation_id=? AND statut='confirmee'"); $s->execute([$fid]);
@@ -64,19 +78,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'modifier_cours') {
             $cid = (int) ($_POST['id_cours'] ?? 0); $intitule = trim($_POST['intitule'] ?? '');
             $fid = (int) ($_POST['formation_id'] ?? 0) ?: null;
-            if ($intitule === '') flash('err', 'Intitulé requis.');
-            else { $pdo->prepare("UPDATE cours SET intitule=?, description=?, formation_id=? WHERE id_cours=? AND id_professeur=?")
-                ->execute([$intitule, trim($_POST['description'] ?? ''), $fid, $cid, $idProf]); flash('ok', 'Cours modifié.'); }
+            $chk = $pdo->prepare("SELECT id_cours FROM cours WHERE id_cours=? AND id_professeur=?"); $chk->execute([$cid, $idProf]);
+            $formationValide = $fid === null;
+            if ($fid !== null) foreach ($formations as $f) if ((int) $f['id'] === $fid) $formationValide = true;
+            if (!$chk->fetch()) flash('err', 'Cours introuvable dans vos cours.');
+            elseif ($intitule === '') flash('err', 'Intitulé requis.');
+            elseif (!$formationValide) flash('err', 'Formation introuvable ou inactive.');
+            else {
+                $pdo->prepare("UPDATE cours SET intitule=?, description=?, formation_id=? WHERE id_cours=? AND id_professeur=?")
+                    ->execute([$intitule, trim($_POST['description'] ?? ''), $fid, $cid, $idProf]);
+                journaliser("Cours #$cid modifié par le prof #$idProf : $intitule", 'INFO', 'professeur');
+                flash('ok', 'Cours modifié.');
+            }
         } elseif ($action === 'supprimer_cours') {
             $cid = (int) ($_POST['id_cours'] ?? 0);
-            $pdo->prepare("DELETE FROM cours WHERE id_cours=? AND id_professeur=?")->execute([$cid, $idProf]);
-            flash('ok', 'Cours supprimé (les séances liées restent planifiées sans cours rattaché).');
+            $chk = $pdo->prepare("SELECT intitule FROM cours WHERE id_cours=? AND id_professeur=?"); $chk->execute([$cid, $idProf]);
+            $coursSuppr = $chk->fetch();
+            if (!$coursSuppr) flash('err', 'Cours introuvable dans vos cours.');
+            else {
+                $pdo->prepare("DELETE FROM cours WHERE id_cours=? AND id_professeur=?")->execute([$cid, $idProf]);
+                journaliser("Cours #$cid supprimé par le prof #$idProf : {$coursSuppr['intitule']}", 'WARN', 'professeur');
+                flash('ok', 'Cours supprimé (les séances liées restent planifiées sans cours rattaché).');
+            }
         } elseif ($action === 'modifier_seance' || $action === 'supprimer_seance') {
             $sid = (int) ($_POST['id_planning'] ?? 0);
             $chk = $pdo->prepare("SELECT * FROM emplois_du_temps WHERE id_planning=? AND id_professeur=?"); $chk->execute([$sid, $idProf]); $seance = $chk->fetch();
             if (!$seance) flash('err', 'Séance introuvable dans votre planning.');
             elseif ($action === 'supprimer_seance') {
-                $pdo->prepare("DELETE FROM emplois_du_temps WHERE id_planning=?")->execute([$sid]); flash('ok', 'Séance supprimée.');
+                $pdo->prepare("DELETE FROM emplois_du_temps WHERE id_planning=?")->execute([$sid]);
+                journaliser("Séance #$sid supprimée par le prof #$idProf ({$seance['site_de_formation']} " . date('d/m/Y H:i', strtotime($seance['date_heure'])) . ')', 'WARN', 'professeur');
+                flash('ok', 'Séance supprimée.');
             } else {
                 $site = trim($_POST['site'] ?? ''); $dh = trim($_POST['date_heure'] ?? '');
                 $duree = max(15, min(240, (int) ($_POST['duree_minutes'] ?? 60)));
@@ -85,8 +116,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 else {
                     $conflit = seance_en_conflit($pdo, $idProf, $fid, $site, strtotime($dh), $duree, $sid);
                     if ($conflit) flash('err', 'Conflit de planning : ' . $conflit);
-                    else { $pdo->prepare("UPDATE emplois_du_temps SET site_de_formation=?, date_heure=?, duree_minutes=? WHERE id_planning=?")
-                        ->execute([$site, date('Y-m-d H:i:s', strtotime($dh)), $duree, $sid]); flash('ok', 'Séance modifiée.'); }
+                    else {
+                        $pdo->prepare("UPDATE emplois_du_temps SET site_de_formation=?, date_heure=?, duree_minutes=? WHERE id_planning=?")
+                            ->execute([$site, date('Y-m-d H:i:s', strtotime($dh)), $duree, $sid]);
+                        journaliser("Séance #$sid modifiée par le prof #$idProf : $site " . date('d/m/Y H:i', strtotime($dh)) . " ({$duree} min)", 'INFO', 'professeur');
+                        flash('ok', 'Séance modifiée.');
+                    }
                 }
             }
         } elseif ($action === 'modifier_note') {
@@ -97,12 +132,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("UPDATE notes SET valeur=?, commentaire=?, competence=? WHERE id_note=?")
                     ->execute([$valeur, trim($_POST['commentaire'] ?? ''), trim($_POST['competence'] ?? '') ?: null, $nid]);
                 notifier($pdo, (int)$note['id_eleve'], "Votre évaluation a été corrigée : {$valeur}/20.", $nid);
+                journaliser("Évaluation #$nid modifiée par le prof #$idProf (élève #{$note['id_eleve']}) : {$valeur}/20", 'INFO', 'professeur');
                 flash('ok', "Évaluation modifiée, l'élève a été notifié.");
             }
         } elseif ($action === 'supprimer_note') {
             $nid = (int) ($_POST['id_note'] ?? 0);
             $chk = $pdo->prepare("SELECT * FROM notes WHERE id_note=? AND id_professeur=?"); $chk->execute([$nid, $idProf]); $note = $chk->fetch();
-            if ($note) { $pdo->prepare("DELETE FROM notes WHERE id_note=?")->execute([$nid]); notifier($pdo, (int)$note['id_eleve'], 'Une évaluation vous concernant a été retirée par le professeur.'); flash('ok', 'Évaluation supprimée.'); }
+            if ($note) {
+                $pdo->prepare("DELETE FROM notes WHERE id_note=?")->execute([$nid]);
+                notifier($pdo, (int)$note['id_eleve'], 'Une évaluation vous concernant a été retirée par le professeur.');
+                journaliser("Évaluation #$nid supprimée par le prof #$idProf (élève #{$note['id_eleve']}, valeur {$note['valeur']})", 'WARN', 'professeur');
+                flash('ok', 'Évaluation supprimée.');
+            }
             else flash('err', 'Évaluation introuvable dans vos évaluations.');
         }
     } catch (Throwable $ex) { error_log($ex->getMessage()); flash('err', 'Erreur, réessayez.'); }
@@ -167,7 +208,7 @@ entete_app('Espace professeur', 'professeur');
 <div class="f"><label>Description</label><textarea name="description" rows="2"><?= e($c['description'] ?? '') ?></textarea></div>
 <button class="btn btn-primary btn-sm"><i class="fa-solid fa-floppy-disk"></i> Enregistrer</button></form></details></td>
 <td><?= e($c['description'] ?: '—') ?></td><td><?= e($fidC ?: '—') ?></td>
-<td><form method="POST" class="inline-form" onsubmit="return confirm('Supprimer ce cours ?')"><?= csrf_field() ?><input type="hidden" name="action" value="supprimer_cours"><input type="hidden" name="id_cours" value="<?= (int)$c['id_cours'] ?>"><button class="btn btn-delete btn-sm"><i class="fa-solid fa-trash"></i> Supprimer</button></form></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
+<td><form method="POST" class="inline-form" data-confirm="Supprimer ce cours ? Les séances liées resteront planifiées sans cours rattaché." data-confirm-title="Supprimer le cours" data-confirm-ok="Supprimer" data-confirm-variant="danger"><?= csrf_field() ?><input type="hidden" name="action" value="supprimer_cours"><input type="hidden" name="id_cours" value="<?= (int)$c['id_cours'] ?>"><button class="btn btn-delete btn-sm"><i class="fa-solid fa-trash"></i> Supprimer</button></form></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 
 <section id="p-planning" class="tab-panel panel"><h2>Planning</h2>
 <form method="POST" style="margin:16px 0"><?= csrf_field() ?><input type="hidden" name="action" value="ajouter_planning">
@@ -188,7 +229,7 @@ entete_app('Espace professeur', 'professeur');
 <div class="f"><label>Durée (min)</label><input type="number" name="duree_minutes" min="15" max="240" value="<?= (int)$p['duree_minutes'] ?>"></div>
 <button class="btn btn-primary btn-sm"><i class="fa-solid fa-floppy-disk"></i> Enregistrer (contrôle de conflit)</button></form></details></td>
 <td><?= e($p['site_de_formation']) ?></td><td><?= e($p['cours'] ?: '—') ?></td>
-<td><form method="POST" class="inline-form" onsubmit="return confirm('Supprimer cette séance ?')"><?= csrf_field() ?><input type="hidden" name="action" value="supprimer_seance"><input type="hidden" name="id_planning" value="<?= (int)$p['id_planning'] ?>"><button class="btn btn-delete btn-sm"><i class="fa-solid fa-trash"></i> Supprimer</button></form></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
+<td><form method="POST" class="inline-form" data-confirm="Supprimer cette séance du planning ?" data-confirm-title="Supprimer la séance" data-confirm-ok="Supprimer" data-confirm-variant="danger"><?= csrf_field() ?><input type="hidden" name="action" value="supprimer_seance"><input type="hidden" name="id_planning" value="<?= (int)$p['id_planning'] ?>"><button class="btn btn-delete btn-sm"><i class="fa-solid fa-trash"></i> Supprimer</button></form></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 
 <section id="p-evaluations" class="tab-panel">
 <div class="panel" id="bloc-note" style="margin-bottom:20px"><h2>Nouvelle évaluation</h2>
@@ -212,6 +253,6 @@ entete_app('Espace professeur', 'professeur');
 <div class="f"><label>Commentaire</label><input name="commentaire" value="<?= e($n['commentaire'] ?? '') ?>"></div>
 <button class="btn btn-primary btn-sm"><i class="fa-solid fa-floppy-disk"></i> Enregistrer</button></form></details></td>
 <td><?= e($n['commentaire'] ?: '—') ?></td>
-<td><form method="POST" class="inline-form" onsubmit="return confirm('Supprimer cette évaluation ? L\'élève sera notifié.')"><?= csrf_field() ?><input type="hidden" name="action" value="supprimer_note"><input type="hidden" name="id_note" value="<?= (int)$n['id_note'] ?>"><button class="btn btn-delete btn-sm"><i class="fa-solid fa-trash"></i> Supprimer</button></form></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
+<td><form method="POST" class="inline-form" data-confirm="Supprimer cette évaluation ? L'élève sera notifié." data-confirm-title="Supprimer l'évaluation" data-confirm-ok="Supprimer" data-confirm-variant="danger"><?= csrf_field() ?><input type="hidden" name="action" value="supprimer_note"><input type="hidden" name="id_note" value="<?= (int)$n['id_note'] ?>"><button class="btn btn-delete btn-sm"><i class="fa-solid fa-trash"></i> Supprimer</button></form></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></div>
 </section>
 <?php pied_app(); ?>
